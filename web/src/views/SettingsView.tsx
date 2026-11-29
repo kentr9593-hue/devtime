@@ -1,0 +1,538 @@
+import { AppWindow, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
+import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
+import { useEffect, useState } from 'react';
+import { autostartGet, autostartSet, hostStart, hostStatus, isDesktop, platformInfo, type HostStatus, type PlatformInfo } from '../platform';
+import { hotkeyLabel, hotkeyStatus } from '../desktop';
+import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
+import { currentProjectId, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
+import { useTracker } from '../tracker';
+import { CatSelect, NumField, OnOff, Panel, Seg } from '../ui';
+
+type Page = 'account' | 'tracking' | 'apps' | 'github' | 'server' | 'appearance' | 'about';
+
+export function SettingsView() {
+  const [page, setPage] = useState<Page>('tracking');
+  const pages: { id: Page; label: string; icon: typeof User }[] = [
+    { id: 'tracking', label: 'Tracking', icon: Timer },
+    { id: 'apps', label: 'Focus apps', icon: AppWindow },
+    { id: 'github', label: 'GitHub & notes', icon: GitBranch },
+    { id: 'account', label: 'Account', icon: User },
+    { id: 'server', label: 'Server', icon: Server },
+    { id: 'appearance', label: 'Appearance', icon: SunMedium },
+    { id: 'about', label: 'About', icon: Info },
+  ];
+  return (
+    <>
+      <nav className="sidebar">
+        {pages.map((p) => (
+          <button key={p.id} className={page === p.id ? 'on' : ''} onClick={() => setPage(p.id)}>
+            <p.icon size={18} />
+            {p.label}
+          </button>
+        ))}
+      </nav>
+      <div className="sidepane">
+        <div className="stack">
+          {page === 'tracking' && <Tracking />}
+          {page === 'apps' && <Apps />}
+          {page === 'github' && <GithubNotes />}
+          {page === 'account' && <Account />}
+          {page === 'server' && <ServerPage />}
+          {page === 'appearance' && <Appearance />}
+          {page === 'about' && <About />}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Row({ k, sub, children }: { k: string; sub?: string; children: React.ReactNode }) {
+  return (
+    <div className="setrow">
+      <div className="k">
+        {k}
+        {sub && <small>{sub}</small>}
+      </div>
+      <div className="row">{children}</div>
+    </div>
+  );
+}
+
+function Tracking() {
+  const s = useSettings();
+  const tr = useTracker();
+  const [info, setInfo] = useState<PlatformInfo | null>(null);
+  useEffect(() => {
+    platformInfo().then(setInfo);
+  }, []);
+  return (
+    <>
+      <Panel title="Auto tracking">
+        <Row k="Mode" sub="Off = fully manual. Idle = pause when you stop touching the computer. Focus app = also start/stop based on which app is in front.">
+          <Seg
+            value={s.mode}
+            onChange={(mode) => setSettings({ mode })}
+            options={[
+              { v: 'manual', label: 'Off' },
+              { v: 'idle', label: 'Idle' },
+              { v: 'focus', label: 'Focus app' },
+            ]}
+          />
+        </Row>
+        <Row k="Idle after" sub="No keyboard or mouse input for this long pauses the timer. The idle stretch is cut out of your time.">
+          <NumField value={s.idleMinutes} min={1} max={120} unit="min" onChange={(idleMinutes) => setSettings({ idleMinutes })} />
+        </Row>
+        <Row k="When you come back" sub="What happens on your first input after an idle pause or after the computer sleeps.">
+          <Seg<OnReturn>
+            value={s.onReturn}
+            onChange={(onReturn) => setSettings({ onReturn })}
+            options={[
+              { v: 'ask', label: 'Ask me' },
+              { v: 'resume', label: 'Resume' },
+              { v: 'stay', label: 'Stay paused' },
+            ]}
+          />
+        </Row>
+        <Row k="Shortest session kept" sub="Sessions shorter than this are thrown away (misclicks).">
+          <NumField value={s.minSessionSeconds} min={0} max={600} unit="sec" onChange={(minSessionSeconds) => setSettings({ minSessionSeconds })} />
+        </Row>
+        {isDesktop && (
+          <Row k="Timer in menu bar / tray" sub="Shows the running time next to the tray icon (macOS and some Linux bars).">
+            <OnOff value={s.trayTimer} onChange={(trayTimer) => setSettings({ trayTimer })} />
+          </Row>
+        )}
+      </Panel>
+      {isDesktop && info && <Desktop info={info} />}
+      <Panel title="Reminders">
+        <Row k="Timer is off" sub="A notification when a work app from Focus apps (Unity, Aseprite…) has been in front this long and you aren't tracking.">
+          <NumField value={s.remindTimerOffMinutes} min={1} max={60} unit="min" onChange={(remindTimerOffMinutes) => setSettings({ remindTimerOffMinutes })} />
+          <OnOff value={s.remindTimerOff} onChange={(remindTimerOff) => setSettings({ remindTimerOff })} />
+        </Row>
+        <Row k="Take a break" sub="A nudge after this long tracking without a break.">
+          <NumField value={s.breakMinutes} min={15} max={480} step={5} unit="min" onChange={(breakMinutes) => setSettings({ breakMinutes })} />
+          <OnOff value={s.breakReminder} onChange={(breakReminder) => setSettings({ breakReminder })} />
+        </Row>
+        {!isDesktop && <p className="desc">Reminders only work in the desktop app.</p>}
+      </Panel>
+      <Panel title="Detection status">
+        {!isDesktop ? (
+          <p className="desc">You're using the browser version, which can't see keyboard/mouse activity. Auto tracking needs the desktop app.</p>
+        ) : (
+          <>
+            <Row k="Idle detection" sub={info?.idle_method ?? 'checking…'}>
+              <b className={tr.idleSec === null ? 'dim' : 'ok'}>{tr.idleSec === null ? (s.mode === 'manual' ? 'off' : 'not available') : `idle ${Math.round(tr.idleSec)}s`}</b>
+            </Row>
+            <Row k="Focused app" sub={info?.focus_method ?? 'checking…'}>
+              <b className={tr.app ? 'ok' : 'dim'}>{s.mode !== 'focus' ? 'only checked in Focus mode' : (tr.app ?? 'unknown')}</b>
+            </Row>
+            {info?.os === 'linux' && (
+              <p className="desc">
+                Hyprland/Sway/KDE use the Wayland idle protocol, X11 needs <code className="kbd">xprintidle</code>. Focused app uses <code className="kbd">hyprctl</code> on Hyprland. On Hyprland with focus-follows-mouse, Idle mode is the better pick.
+              </p>
+            )}
+          </>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+function Desktop({ info }: { info: PlatformInfo }) {
+  const s = useSettings();
+  const [login, setLogin] = useState<boolean | null>(null);
+  const [key, setKey] = useState(s.hotkey);
+  const [err, setErr] = useState('');
+  const [, force] = useState(0);
+  useEffect(() => {
+    autostartGet().then(setLogin);
+  }, []);
+  const saveKey = (k: string) => {
+    setSettings({ hotkey: k.trim() });
+    setTimeout(() => force((n) => n + 1), 400); // show the registration result
+  };
+  const wayland = !!info.wayland;
+  return (
+    <Panel title="Desktop">
+      <Row k="Open at login" sub="Starts Devtime hidden in the menu bar / tray when you log in, so auto tracking is always on.">
+        {info.hyprland ? (
+          <span className="dim">Hyprland: add the exec-once line below</span>
+        ) : (
+          <OnOff
+            value={!!login}
+            onChange={(on) =>
+              autostartSet(on)
+                .then((v) => {
+                  setLogin(v);
+                  setErr('');
+                })
+                .catch((e) => setErr(String(e)))
+            }
+          />
+        )}
+      </Row>
+      <Row k="Start/stop hotkey" sub={wayland ? 'Wayland doesn\'t let apps grab keys. Use your desktop\'s keyboard shortcut settings to run: devtime --toggle' : `Works from any app. Right now: ${s.hotkey ? hotkeyLabel(s.hotkey, info.os) : 'off'}. Leave empty to turn it off.`}>
+        {!wayland && (
+          <>
+            <input className="field" style={{ width: 210 }} value={key} placeholder={DEFAULT_HOTKEY} onChange={(e) => setKey(e.target.value)} />
+            <button className="btn" disabled={key.trim() === s.hotkey} onClick={() => saveKey(key)}>
+              Save
+            </button>
+            {s.hotkey !== DEFAULT_HOTKEY && (
+              <button
+                className="btn"
+                onClick={() => {
+                  setKey(DEFAULT_HOTKEY);
+                  saveKey(DEFAULT_HOTKEY);
+                }}
+              >
+                Default
+              </button>
+            )}
+          </>
+        )}
+      </Row>
+      {!wayland && !hotkeyStatus.ok && hotkeyStatus.message && <p className="err">Couldn't set that hotkey: {hotkeyStatus.message}. Another app may already use it. Format example: CmdOrCtrl+Alt+Shift+T</p>}
+      {info.hyprland && (
+        <>
+          <p className="desc">On Hyprland, add these two lines to the end of ~/.config/hypr/hyprland.conf and run hyprctl reload. Super + Alt + T then starts/stops the timer, and Devtime starts hidden when you log in.</p>
+          <pre className="kbd" style={{ userSelect: 'text', whiteSpace: 'pre-wrap', padding: 10, display: 'block' }}>
+            {'bind = SUPER ALT, T, exec, devtime --toggle\nexec-once = devtime --hidden'}
+          </pre>
+        </>
+      )}
+      {err && <p className="err">{err}</p>}
+    </Panel>
+  );
+}
+
+function Apps() {
+  const s = useSettings();
+  const tr = useTracker();
+  const rules = s.focusRules;
+  const update = (i: number, patch: Partial<(typeof rules)[number]>) => setSettings({ focusRules: rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  return (
+    <Panel
+      title="Focus apps"
+      right={
+        <button className="btn" onClick={() => setSettings({ focusRules: DEFAULT_RULES })}>
+          <RefreshCw size={14} /> Defaults
+        </button>
+      }
+    >
+      <p className="desc">
+        In Focus app mode, when the app in front has a name containing one of these, time is tracked under that category. Top rule wins. {tr.app && <>Right now the focused app is <b>{tr.app}</b>.</>}
+      </p>
+      <Row k="Grace period" sub="How long you can be in a non-work app (browser, Discord…) before auto tracking pauses.">
+        <NumField value={s.focusGraceSeconds} min={0} max={1800} unit="sec" onChange={(focusGraceSeconds) => setSettings({ focusGraceSeconds })} />
+      </Row>
+      <div className="list" style={{ marginTop: 8 }}>
+        {rules.map((r, i) => (
+          <div className="item" key={i}>
+            <input className="field" style={{ flex: 1 }} value={r.match} placeholder="App name contains…" onChange={(e) => update(i, { match: e.target.value })} />
+            <CatSelect value={r.category} onChange={(category) => update(i, { category })} />
+            <button className="iconbtn small" onClick={() => setSettings({ focusRules: rules.filter((_, j) => j !== i) })} aria-label="Remove">
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="btn" onClick={() => setSettings({ focusRules: [...rules, { match: tr.app ?? '', category: 'code' }] })}>
+          <Plus size={15} /> Add {tr.app ? `“${tr.app}”` : 'rule'}
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+function Account() {
+  const st = useStore();
+  const [name, setName] = useState(st.user?.display_name ?? '');
+  const [msg, setMsg] = useState('');
+  return (
+    <Panel title="Account">
+      <Row k="Username" sub="Others add you to projects with this.">
+        <code className="kbd">{st.user?.username}</code>
+      </Row>
+      <Row k="Display name">
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+        <button
+          className="btn"
+          disabled={!name.trim() || name === st.user?.display_name}
+          onClick={() =>
+            updateMe({ display_name: name.trim() })
+              .then(() => setMsg('Saved.'))
+              .catch((e) => setMsg(e.message))
+          }
+        >
+          Save
+        </button>
+      </Row>
+      {msg && <p className="desc">{msg}</p>}
+      <Row k="Log out" sub="Unsynced time stays on this device and uploads after you log back in.">
+        <button className="btn danger" onClick={() => logout()}>
+          <LogOut size={15} /> Log out
+        </button>
+      </Row>
+    </Panel>
+  );
+}
+
+function ServerPage() {
+  const s = useSettings();
+  const st = useStore();
+  const [host, setHost] = useState<HostStatus | null>(null);
+  const [url, setUrl] = useState(s.serverUrl);
+  useEffect(() => {
+    hostStatus().then(setHost);
+    const i = window.setInterval(() => hostStatus().then(setHost), 4000);
+    return () => window.clearInterval(i);
+  }, []);
+  const tailscale = host?.addresses.find((a) => a.startsWith('100.'));
+  return (
+    <>
+      <Panel title="Connection">
+        <Row k="Connected to" sub={st.online ? `Last synced ${new Date(st.lastSync).toLocaleTimeString()}` : (st.error ?? 'Not connected')}>
+          <span className={st.online ? 'ok' : 'err'} style={{ fontWeight: 700 }}>
+            {serverUrl()}
+          </span>
+        </Row>
+        <Row k="Unsynced changes" sub="Time tracked while offline waits here and uploads automatically.">
+          <b>{st.pending}</b>
+          <button className="btn" onClick={() => refresh(true)}>
+            <RefreshCw size={14} /> Sync now
+          </button>
+        </Row>
+      </Panel>
+      {isDesktop && (
+        <Panel title="Host the server on this computer" right={<OnOff value={s.hostMode} onChange={(hostMode) => setSettings({ hostMode })} />}>
+          <p className="desc">
+            The computer that hosts keeps everyone's data and needs to be on for others to sync. It uses very little memory. Others connect over Tailscale (free) — no router setup.
+          </p>
+          {s.hostMode && (
+            <>
+              <Row k="Port">
+                <NumField value={s.hostPort} min={1024} max={65535} onChange={(hostPort) => setSettings({ hostPort })} />
+                <button className="btn" onClick={() => hostStart(s.hostPort).then(setHost)}>
+                  Restart
+                </button>
+              </Row>
+              <Row k="Status" sub={host?.data_dir ? `Data: ${host.data_dir}` : undefined}>
+                <b className={host?.running ? 'ok' : 'err'}>{host?.running ? `Running on port ${host.port}` : (host?.error ?? 'Stopped')}</b>
+              </Row>
+              <Row k="Address for friends" sub={tailscale ? 'Your Tailscale address — give this to Jacob.' : 'Install Tailscale on both computers to get an address that works from anywhere.'}>
+                <code className="kbd" style={{ userSelect: 'text' }}>
+                  {tailscale ? `http://${tailscale}:${s.hostPort}` : host?.addresses[0] ? `http://${host.addresses[0]}:${s.hostPort}` : '—'}
+                </code>
+              </Row>
+            </>
+          )}
+        </Panel>
+      )}
+      {!s.hostMode && (
+        <Panel title="Server address">
+          <p className="desc">The address of whoever hosts — for example http://100.101.102.103:7420.</p>
+          <div className="row">
+            <input className="field" style={{ flex: 1 }} value={url} placeholder={isDesktop ? 'http://100.x.x.x:7420' : window.location.origin} onChange={(e) => setUrl(e.target.value)} />
+            <button
+              className="btn primary"
+              onClick={() => {
+                setSettings({ serverUrl: url.trim() });
+                void refresh(true);
+              }}
+            >
+              Connect
+            </button>
+          </div>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function Appearance() {
+  const s = useSettings();
+  return (
+    <Panel title="Appearance">
+      <Row k="Theme">
+        <Seg
+          value={s.theme}
+          onChange={(theme) => setSettings({ theme })}
+          options={[
+            { v: 'dark', label: 'Dark' },
+            { v: 'light', label: 'Light' },
+          ]}
+        />
+      </Row>
+      <Row k="Accent color">
+        {ACCENTS.map((a) => (
+          <button
+            key={a}
+            aria-label={a}
+            onClick={() => setSettings({ accent: a })}
+            style={{ width: 26, height: 26, borderRadius: 7, background: a, border: s.accent === a ? '2px solid var(--text)' : '2px solid transparent', cursor: 'pointer' }}
+          />
+        ))}
+      </Row>
+      <Row k="Timer font">
+        <Seg<TimerFont>
+          value={s.timerFont}
+          onChange={(timerFont) => setSettings({ timerFont })}
+          options={[
+            { v: 'bold', label: 'Bold' },
+            { v: 'rounded', label: 'Rounded' },
+            { v: 'thin', label: 'Thin' },
+            { v: 'mono', label: 'Mono' },
+          ]}
+        />
+      </Row>
+      <div className="timer-digits" style={{ textAlign: 'center', padding: '10px 0 16px', fontSize: 48 }}>
+        1:23:45
+      </div>
+      <Row k="Interface size" sub="Also adjustable from the bottom bar.">
+        <Seg
+          value={s.uiScale}
+          onChange={(uiScale) => setSettings({ uiScale })}
+          options={[0.85, 1, 1.15, 1.3].map((v) => ({ v, label: `${Math.round(v * 100)}%` }))}
+        />
+      </Row>
+    </Panel>
+  );
+}
+
+function About() {
+  const [info, setInfo] = useState<PlatformInfo | null>(null);
+  useEffect(() => {
+    platformInfo().then(setInfo);
+  }, []);
+  return (
+    <Panel title="Devtime">
+      <p className="desc">Time tracker for game dev — code, art and everything else. Self-hosted, no accounts anywhere else.</p>
+      <Row k="Version">{info?.version ?? '…'}</Row>
+      <Row k="Running on">{info?.os ?? '…'}</Row>
+    </Panel>
+  );
+}
+
+function GithubNotes() {
+  const s = useSettings();
+  const st = useStore();
+  const project = st.projects.find((p) => p.id === currentProjectId());
+  const isOwner = project?.owner_id === st.user?.id || st.user?.is_admin;
+  const [token, setToken] = useState('');
+  const [repo, setRepo] = useState(project?.github_repo ?? '');
+  const [instr, setInstr] = useState(project?.ai_instructions ?? '');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    setRepo(project?.github_repo ?? '');
+    setInstr(project?.ai_instructions ?? '');
+  }, [project?.id]);
+  const saveProject = (patch: object) =>
+    mutate('PATCH', `/api/projects/${project!.id}`, patch)
+      .then(() => setMsg('Saved.'))
+      .catch((e) => setErr(e.message));
+
+  return (
+    <>
+      <Panel title="Your GitHub account">
+        <p className="desc">
+          Devtime reads (never writes) your commits so each session gets a list of what you actually did. Make a token at github.com → Settings → Developer settings →{' '}
+          <b>Fine-grained tokens</b> → Generate new token. Pick your game's repo, and under Repository permissions set <b>Contents: Read-only</b>. Copy the token and paste it here. It stays on this computer.
+        </p>
+        <Row k="Connected as" sub={s.githubLogin ? 'Only your own commits are used.' : 'Not connected'}>
+          <b className={s.githubLogin ? 'ok' : 'dim'}>{s.githubLogin || '—'}</b>
+          {s.githubLogin && (
+            <button className="btn" onClick={() => setSettings({ githubToken: '', githubLogin: '' })}>
+              Disconnect
+            </button>
+          )}
+        </Row>
+        <div className="row">
+          <input className="field" style={{ flex: 1 }} type="password" placeholder="github_pat_…" value={token} onChange={(e) => setToken(e.target.value)} />
+          <button
+            className="btn primary"
+            disabled={!token.trim()}
+            onClick={() =>
+              connectGithub(token)
+                .then((login) => {
+                  setToken('');
+                  setErr('');
+                  setMsg(`Connected as ${login}.`);
+                })
+                .catch((e) => setErr(e.message))
+            }
+          >
+            Connect
+          </button>
+        </div>
+      </Panel>
+
+      <Panel title={`Repo for ${project?.name ?? 'this project'}`}>
+        <p className="desc">Shared with everyone on the project. Paste the repo link or owner/name.</p>
+        <div className="row">
+          <input className="field" style={{ flex: 1 }} placeholder="yourname/your-game" value={repo} disabled={!isOwner} onChange={(e) => setRepo(e.target.value)} />
+          {isOwner && (
+            <button className="btn primary" disabled={repo === (project?.github_repo ?? '')} onClick={() => saveProject({ github_repo: repo })}>
+              Save
+            </button>
+          )}
+        </div>
+      </Panel>
+
+      <Panel title="Auto notes">
+        <Row k="After each session" sub="About 15 minutes after a session ends (time to commit and push), your commits from that window get added to the devlog. It keeps checking for 3 days in case you push later.">
+          <Seg
+            value={s.autoNotes}
+            onChange={(autoNotes) => setSettings({ autoNotes })}
+            options={[
+              { v: 'off', label: 'Off' },
+              { v: 'commits', label: 'Commit list' },
+              { v: 'ai', label: 'AI summary' },
+            ]}
+          />
+        </Row>
+        {s.autoNotes !== 'off' && (
+          <Row k="Run now" sub={lastAutoNoteError || 'Checks any sessions that are waiting for notes.'}>
+            <button className="btn" onClick={() => runAutoNotes().then(() => setMsg(lastAutoNoteError || 'Done.'))}>
+              <RefreshCw size={14} /> Check now
+            </button>
+          </Row>
+        )}
+      </Panel>
+
+      {s.autoNotes === 'ai' && (
+        <Panel title="AI summaries">
+          <p className="desc">
+            Claude turns your commits (plus your own note, if any) into a short devlog entry. You need an Anthropic API key from console.anthropic.com (pay-as-you-go). With the default Haiku model each summary costs a fraction of a cent. If the AI call fails, you get the plain commit list instead.
+          </p>
+          <Row k="API key" sub="Stays on this computer.">
+            <input className="field" type="password" style={{ width: 260 }} placeholder="sk-ant-…" value={s.anthropicKey} onChange={(e) => setSettings({ anthropicKey: e.target.value.trim() })} />
+          </Row>
+          <Row k="Model">
+            <input className="field" style={{ width: 260 }} value={s.aiModel} onChange={(e) => setSettings({ aiModel: e.target.value.trim() })} />
+          </Row>
+          <label className="lab" style={{ marginTop: 8 }}>
+            Instructions for {project?.name ?? 'this project'} (shared with the team)
+            <textarea
+              className="field"
+              rows={5}
+              disabled={!isOwner}
+              value={instr}
+              onChange={(e) => setInstr(e.target.value)}
+              placeholder={'e.g. Write in first person, casual. Mention which system or asset changed. Call the ship "the Prospector". Keep it to 2 sentences.'}
+            />
+          </label>
+          {isOwner && (
+            <div className="row" style={{ marginTop: 8, justifyContent: 'flex-end' }}>
+              <button className="btn primary" disabled={instr === (project?.ai_instructions ?? '')} onClick={() => saveProject({ ai_instructions: instr })}>
+                Save instructions
+              </button>
+            </div>
+          )}
+        </Panel>
+      )}
+      {(msg || err) && <p className={err ? 'err' : 'desc'}>{err || msg}</p>}
+    </>
+  );
+}

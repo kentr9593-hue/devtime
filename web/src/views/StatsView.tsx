@@ -1,0 +1,320 @@
+import { CalendarDays, ChartColumn, Flame, ListTodo, Target, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { HISTORY_DAYS, updateMe, useStore } from '../store';
+import { CatIcon, NumField, Panel, Seg } from '../ui';
+import { addDays, catColor, CATEGORIES, DAY, dur, hours, overlapMs, startOfDay, startOfWeek, type Session } from '../util';
+import { useNow } from './TimerView';
+
+type Range = 'week' | 'last7' | '30' | '90';
+
+export function StatsView() {
+  const st = useStore();
+  const now = useNow(30_000);
+  const [range, setRange] = useState<Range>('week');
+  const [who, setWho] = useState('me');
+
+  const meId = st.user?.id;
+  const people = who === 'me' ? [meId] : who === 'all' ? null : [who];
+  const sessions = useMemo(() => st.sessions.filter((s) => !people || people.includes(s.user_id)), [st.sessions, who, meId]);
+
+  const today0 = startOfDay(now);
+  const from = range === 'week' ? startOfWeek(now) : addDays(today0, range === 'last7' ? -6 : range === '30' ? -29 : -89);
+  const nDays = range === 'week' ? 7 : Math.round((today0 - from) / DAY) + 1;
+  const days = Array.from({ length: nDays }, (_, i) => addDays(from, i));
+  const to = addDays(from, nDays);
+
+  const sum = (list: Session[], a: number, b: number) => list.reduce((acc, s) => acc + overlapMs(s, a, b, now), 0);
+  const perDay = days.map((d) => {
+    const next = addDays(d, 1);
+    const cats = CATEGORIES.map((c) => ({ c: c.id, ms: sum(sessions.filter((s) => s.category === c.id), d, next) }));
+    return { d, cats, total: cats.reduce((a, x) => a + x.ms, 0) };
+  });
+  const total = perDay.reduce((a, x) => a + x.total, 0);
+  const elapsedDays = days.filter((d) => d <= today0).length || 1;
+  const catTotals = CATEGORIES.map((c) => ({ c, ms: perDay.reduce((a, x) => a + x.cats.find((y) => y.c === c.id)!.ms, 0) }))
+    .filter((x) => x.ms > 0)
+    .sort((a, b) => b.ms - a.ms);
+  const longest = sessions.filter((s) => s.start >= from && s.start < to).reduce((m, s) => Math.max(m, (s.end ?? now) - s.start), 0);
+
+  // streak: consecutive days with >= 15 min, counting back from today (or yesterday if today is empty so far)
+  const streak = useMemo(() => {
+    let n = 0;
+    let d = today0;
+    const has = (day: number) => sum(sessions, day, addDays(day, 1)) >= 15 * 60_000;
+    if (!has(d)) d = addDays(d, -1);
+    while (has(d) && n < HISTORY_DAYS) {
+      n++;
+      d = addDays(d, -1);
+    }
+    return n;
+  }, [sessions, today0]);
+
+  const week0 = startOfWeek(now);
+  const myWeek = sum(st.sessions.filter((s) => s.user_id === meId), week0, addDays(week0, 7));
+  const goal = (st.user?.weekly_goal_min ?? 600) * 60_000;
+
+  const taskTotals = st.tasks
+    .map((t) => ({ t, ms: sum(sessions.filter((s) => s.task_id === t.id), from, to) }))
+    .filter((x) => x.ms > 0)
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 8);
+  const memberTotals = st.members.map((m) => ({ m, ms: sum(st.sessions.filter((s) => s.user_id === m.id), from, to) })).sort((a, b) => b.ms - a.ms);
+
+  return (
+    <div className="stack">
+      <div className="row between">
+        <Seg<Range>
+          value={range}
+          onChange={setRange}
+          options={[
+            { v: 'week', label: 'This week' },
+            { v: 'last7', label: '7 days' },
+            { v: '30', label: '30 days' },
+            { v: '90', label: '90 days' },
+          ]}
+        />
+        <Seg value={who} onChange={setWho} options={[{ v: 'me', label: 'Me' }, { v: 'all', label: 'Everyone' }, ...st.members.filter((m) => m.id !== meId).map((m) => ({ v: m.id, label: m.display_name }))]} />
+      </div>
+
+      <div className="kpis">
+        <Kpi v={`${hours(total)}h`} l="Total" />
+        <Kpi v={dur(total / elapsedDays)} l="Daily average" />
+        <Kpi v={`${streak} day${streak === 1 ? '' : 's'}`} l="Streak (15m+ a day)" icon={<Flame size={16} color="var(--warn)" />} />
+        <Kpi v={dur(longest)} l="Longest session" />
+      </div>
+
+      <Panel icon={<ChartColumn size={18} />} title="Time per day">
+        <StackedBars data={perDay} now={now} />
+        <div className="legend">
+          {CATEGORIES.map((c) => (
+            <span key={c.id}>
+              <i style={{ background: catColor(c.id) }} />
+              {c.label}
+            </span>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel icon={<CalendarDays size={18} />} title="Activity">
+        <Calendar sessions={sessions} now={now} />
+      </Panel>
+
+      <div className="grid">
+        <Panel icon={<Target size={18} />} title="Weekly goal" right={<NumField value={Math.round(goal / 3_600_000)} unit="h / week" min={0} max={168} onChange={(h) => updateMe({ weekly_goal_min: h * 60 })} />}>
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <b style={{ fontSize: 20 }}>
+              {hours(myWeek)}h <span className="dim" style={{ fontSize: 14 }}>of {hours(goal)}h</span>
+            </b>
+            <span className="muted">{goal > 0 ? Math.min(999, Math.round((myWeek / goal) * 100)) : 0}%</span>
+          </div>
+          <div className="hbar" style={{ height: 14 }}>
+            <div style={{ width: `${goal ? Math.min(100, (myWeek / goal) * 100) : 0}%`, background: 'var(--accent)' }} />
+          </div>
+          <p className="desc" style={{ marginTop: 10, marginBottom: 0 }}>
+            {myWeek >= goal ? 'Goal hit for this week.' : `${dur(goal - myWeek)} to go · ${dur((goal - myWeek) / Math.max(1, 7 - Math.floor((now - week0) / DAY)))} a day for the rest of the week.`}
+          </p>
+        </Panel>
+
+        <Panel icon={<CatIcon c="art" size={18} />} title="Code vs art vs the rest">
+          {catTotals.length === 0 && <div className="empty">No time in this range.</div>}
+          {catTotals.map(({ c, ms }) => (
+            <div key={c.id} style={{ marginBottom: 10 }}>
+              <div className="row between" style={{ marginBottom: 4, fontSize: 13.5 }}>
+                <span className="row" style={{ gap: 7 }}>
+                  <i style={{ width: 10, height: 10, borderRadius: 3, background: catColor(c.id), display: 'inline-block' }} />
+                  {c.label}
+                </span>
+                <span className="muted">
+                  {dur(ms)} · {Math.round((ms / total) * 100)}%
+                </span>
+              </div>
+              <div className="hbar">
+                <div style={{ width: `${(ms / catTotals[0].ms) * 100}%`, background: catColor(c.id) }} />
+              </div>
+            </div>
+          ))}
+        </Panel>
+
+        <Panel icon={<ListTodo size={18} />} title="Top tasks">
+          {taskTotals.length === 0 && <div className="empty">No time logged to tasks in this range.</div>}
+          <div className="list">
+            {taskTotals.map(({ t, ms }) => (
+              <div className="item" key={t.id}>
+                <CatIcon c={t.category} />
+                <div className="grow title">{t.title}</div>
+                <div className="time">{dur(ms)}</div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        {st.members.length > 1 && (
+          <Panel icon={<Users size={18} />} title="Team">
+            <div className="list">
+              {memberTotals.map(({ m, ms }) => (
+                <div className="item" key={m.id}>
+                  <div className="grow title">{m.id === meId ? `${m.display_name} (you)` : m.display_name}</div>
+                  <div className="time">{dur(ms)}</div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** GitHub-style grid: one square per day for the last ~17 weeks, darker = more time. */
+function Calendar({ sessions, now }: { sessions: Session[]; now: number }) {
+  const today0 = startOfDay(now);
+  const weeks = Math.floor(HISTORY_DAYS / 7);
+  const first = addDays(startOfWeek(now), -7 * (weeks - 1));
+  const cells = useMemo(() => {
+    const out: { d: number; ms: number }[] = [];
+    for (let d = first; d < addDays(startOfWeek(now), 7); d = addDays(d, 1)) {
+      const next = addDays(d, 1);
+      out.push({ d, ms: d > today0 ? -1 : sessions.reduce((a, s) => a + overlapMs(s, d, next, now), 0) });
+    }
+    return out;
+  }, [sessions, first, today0]);
+  const level = (ms: number) => (ms <= 0 ? 0 : ms < 30 * 60_000 ? 1 : ms < 2 * 3_600_000 ? 2 : ms < 4 * 3_600_000 ? 3 : 4);
+  const shade = (l: number) => (l === 0 ? undefined : `rgba(var(--accent-rgb), ${[0, 0.3, 0.55, 0.8, 1][l]})`);
+  const active = cells.filter((c) => c.ms > 0).length;
+  return (
+    <>
+      <div className="heat" role="img" aria-label="Time worked per day">
+        {cells.map((c) => (
+          <i
+            key={c.d}
+            className={c.ms < 0 ? 'future' : c.d === today0 ? 'today' : ''}
+            style={{ background: shade(level(c.ms)) }}
+            title={`${new Date(c.d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}: ${c.ms > 0 ? dur(c.ms) : 'nothing'}`}
+          />
+        ))}
+      </div>
+      <div className="heat-legend">
+        <span style={{ marginRight: 'auto' }}>
+          {active} day{active === 1 ? '' : 's'} worked in the last {weeks} weeks
+        </span>
+        Less
+        {[0, 1, 2, 3, 4].map((l) => (
+          <i key={l} style={{ background: shade(l) ?? 'var(--bg-elevated)' }} />
+        ))}
+        More
+      </div>
+    </>
+  );
+}
+
+function Kpi({ v, l, icon }: { v: string; l: string; icon?: React.ReactNode }) {
+  return (
+    <div className="kpi">
+      <div className="v row" style={{ gap: 6 }}>
+        {v}
+        {icon}
+      </div>
+      <div className="l">{l}</div>
+    </div>
+  );
+}
+
+type DayData = { d: number; cats: { c: string; ms: number }[]; total: number };
+
+function StackedBars({ data, now }: { data: DayData[]; now: number }) {
+  const [tip, setTip] = useState<{ x: number; y: number; day: DayData } | null>(null);
+  const W = 720;
+  const H = 220;
+  const padL = 34;
+  const padB = 24;
+  const padT = 8;
+  const maxH = Math.max(1, Math.ceil(Math.max(...data.map((d) => d.total)) / 3_600_000));
+  const step = maxH <= 4 ? 1 : maxH <= 10 ? 2 : maxH <= 20 ? 4 : 8;
+  const top = Math.ceil(maxH / step) * step;
+  const plotH = H - padB - padT;
+  const slot = (W - padL) / data.length;
+  const bw = Math.max(3, Math.min(42, slot * 0.62));
+  const y = (ms: number) => (ms / (top * 3_600_000)) * plotH;
+  const labelEvery = data.length > 31 ? 14 : data.length > 14 ? 5 : 1;
+  const today0 = startOfDay(now);
+
+  return (
+    <div style={{ position: 'relative' }} onMouseLeave={() => setTip(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: 'block', overflow: 'visible' }} role="img" aria-label="Hours per day by category">
+        {Array.from({ length: top / step + 1 }, (_, i) => i * step).map((h) => (
+          <g key={h}>
+            <line x1={padL} x2={W} y1={padT + plotH - y(h * 3_600_000)} y2={padT + plotH - y(h * 3_600_000)} stroke="var(--border-subtle)" strokeWidth={1} />
+            <text x={padL - 8} y={padT + plotH - y(h * 3_600_000) + 4} textAnchor="end" fontSize={11} fill="var(--text-dim)">
+              {h}h
+            </text>
+          </g>
+        ))}
+        {data.map((day, i) => {
+          const x = padL + i * slot + (slot - bw) / 2;
+          let acc = 0;
+          const segs = day.cats.filter((c) => c.ms > 0);
+          return (
+            <g key={day.d}>
+              <rect
+                x={padL + i * slot}
+                y={padT}
+                width={slot}
+                height={plotH}
+                fill="transparent"
+                onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY, day })}
+              />
+              {segs.map((c, j) => {
+                const h = y(c.ms);
+                const yTop = padT + plotH - acc - h;
+                acc += h;
+                const isTop = j === segs.length - 1;
+                const gap = j > 0 ? 2 : 0;
+                return (
+                  <path
+                    key={c.c}
+                    d={roundedTop(x, yTop, bw, Math.max(0, h - gap), isTop ? Math.min(4, h / 2) : 0)}
+                    fill={catColor(c.c)}
+                    pointerEvents="none"
+                  />
+                );
+              })}
+              {i % labelEvery === 0 && (
+                <text x={padL + i * slot + slot / 2} y={H - 6} textAnchor="middle" fontSize={11} fill={day.d === today0 ? 'var(--text)' : 'var(--text-dim)'} fontWeight={day.d === today0 ? 700 : 400}>
+                  {data.length <= 7 ? new Date(day.d).toLocaleDateString([], { weekday: 'short' }) : new Date(day.d).toLocaleDateString([], { month: 'numeric', day: 'numeric' })}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {tip && (
+        <div className="tip" style={{ left: tip.x + 14, top: tip.y + 10 }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>
+            {new Date(tip.day.d).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
+          </div>
+          {tip.day.cats
+            .filter((c) => c.ms > 0)
+            .map((c) => (
+              <div className="r" key={c.c}>
+                <span className="row" style={{ gap: 6 }}>
+                  <i style={{ width: 8, height: 8, borderRadius: 2, background: catColor(c.c), display: 'inline-block' }} />
+                  {CATEGORIES.find((x) => x.id === c.c)!.label}
+                </span>
+                <b>{dur(c.ms)}</b>
+              </div>
+            ))}
+          <div className="r" style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 4, paddingTop: 4 }}>
+            <span>Total</span>
+            <b>{dur(tip.day.total)}</b>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function roundedTop(x: number, y: number, w: number, h: number, r: number) {
+  if (h <= 0) return '';
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+}

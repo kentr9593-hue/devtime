@@ -1,0 +1,117 @@
+import { useSyncExternalStore } from 'react';
+import { load, save, type Category } from './util';
+
+export type TrackingMode = 'manual' | 'idle' | 'focus';
+export type OnReturn = 'resume' | 'ask' | 'stay';
+
+export interface FocusRule {
+  match: string; // case-insensitive "contains" match on the app name
+  category: Category;
+}
+
+export interface Settings {
+  serverUrl: string;
+  hostMode: boolean;
+  hostPort: number;
+  mode: TrackingMode;
+  idleMinutes: number;
+  onReturn: OnReturn;
+  focusGraceSeconds: number;
+  focusRules: FocusRule[];
+  minSessionSeconds: number;
+  theme: 'dark' | 'light';
+  accent: string;
+  uiScale: number;
+  projectId: string | null;
+  trayTimer: boolean;
+  timerFont: TimerFont;
+  githubToken: string;
+  githubLogin: string;
+  autoNotes: 'off' | 'commits' | 'ai';
+  anthropicKey: string;
+  aiModel: string;
+  /** Global start/stop hotkey (Tauri accelerator). Empty = off. */
+  hotkey: string;
+  /** Notify when a work app is in front but the timer isn't running. */
+  remindTimerOff: boolean;
+  remindTimerOffMinutes: number;
+  /** Nudge to take a break after this long tracking without one. */
+  breakReminder: boolean;
+  breakMinutes: number;
+}
+
+export const DEFAULT_HOTKEY = 'CmdOrCtrl+Alt+Shift+T';
+
+export type TimerFont = 'bold' | 'rounded' | 'thin' | 'mono';
+
+export const DEFAULT_RULES: FocusRule[] = [
+  { match: 'Unity', category: 'code' },
+  { match: 'Code', category: 'code' },
+  { match: 'Rider', category: 'code' },
+  { match: 'Visual Studio', category: 'code' },
+  { match: 'Aseprite', category: 'art' },
+  { match: 'Blender', category: 'art' },
+  { match: 'Krita', category: 'art' },
+  { match: 'Photoshop', category: 'art' },
+  { match: 'Procreate', category: 'art' },
+  { match: 'Audacity', category: 'audio' },
+  { match: 'FL Studio', category: 'audio' },
+  { match: 'Figma', category: 'design' },
+  { match: 'Obsidian', category: 'planning' },
+];
+
+export const ACCENTS = ['#19c233', '#338ced', '#e76624', '#e24d8b', '#9887ef', '#d28e05'];
+
+const KEY = 'devtime.settings';
+const defaults: Settings = {
+  serverUrl: '',
+  hostMode: false,
+  hostPort: 7420,
+  mode: 'idle',
+  idleMinutes: 5,
+  onReturn: 'ask',
+  focusGraceSeconds: 60,
+  focusRules: DEFAULT_RULES,
+  minSessionSeconds: 30,
+  theme: 'dark',
+  accent: '#19c233',
+  uiScale: 1,
+  projectId: null,
+  trayTimer: true,
+  timerFont: 'bold',
+  githubToken: '',
+  githubLogin: '',
+  autoNotes: 'commits',
+  anthropicKey: '',
+  aiModel: 'claude-haiku-5-5',
+  hotkey: DEFAULT_HOTKEY,
+  remindTimerOff: true,
+  remindTimerOffMinutes: 5,
+  breakReminder: true,
+  breakMinutes: 90,
+};
+
+let current: Settings = load(KEY, defaults);
+const listeners = new Set<() => void>();
+
+export function getSettings() {
+  return current;
+}
+export function setSettings(patch: Partial<Settings>) {
+  current = { ...current, ...patch };
+  save(KEY, current);
+  listeners.forEach((l) => l());
+}
+export function subscribeSettings(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+export function useSettings() {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => current,
+  );
+}

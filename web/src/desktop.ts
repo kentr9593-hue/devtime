@@ -1,0 +1,178 @@
+// Desktop-only wiring: the tray menu, the start/stop hotkey, `devtime --toggle`, and reminders.
+import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkey, setTrayState, takeStartupToggle } from './platform';
+import { getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
+import { currentProjectId, flushOutbox, getState, subscribeStore } from './store';
+import { endForQuit, getTracker, matchRule, setTemplate, subscribeTracker, toggle } from './tracker';
+import { CATEGORIES, catInfo, dur, MIN, type Category } from './util';
+
+let started = false;
+
+/** Result of the last hotkey registration, shown in Settings. */
+export const hotkeyStatus = { ok: true, message: '' };
+
+export function hotkeyLabel(accel: string, os: string) {
+  const mac = os === 'macos';
+  return accel
+    .split('+')
+    .map((k) => {
+      const l = k.toLowerCase();
+      if (l === 'cmdorctrl' || l === 'commandorcontrol') return mac ? 'Cmd' : 'Ctrl';
+      if (l === 'alt' || l === 'option') return mac ? 'Option' : 'Alt';
+      if (l === 'super' || l === 'cmd' || l === 'command' || l === 'meta') return mac ? 'Cmd' : 'Super';
+      return k;
+    })
+    .join(' + ');
+}
+
+function loggedInAndReady() {
+  const st = getState();
+  return !!st.token && !!st.user && !!currentProjectId();
+}
+
+function pushTray() {
+  const st = getState();
+  const tr = getTracker();
+  const s = getSettings();
+  const taskId = tr.template.taskId;
+  void setTrayState({
+    logged_in: loggedInAndReady(),
+    running: !!tr.running,
+    category: tr.template.category,
+    categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
+    task_id: taskId,
+    tasks: st.tasks
+      .filter((t) => t.status !== 'done' || t.id === taskId)
+      .slice(0, 30)
+      .map((t) => ({ id: t.id, label: t.title.length > 50 ? `${t.title.slice(0, 49)}…` : t.title })),
+    mode: s.mode,
+    idle_minutes: s.idleMinutes,
+  });
+}
+
+async function handleAction(action: string) {
+  if (action === 'quit') {
+    endForQuit();
+    await Promise.race([flushOutbox(), new Promise((r) => setTimeout(r, 2000))]);
+    await quitApp();
+    return;
+  }
+  if (!loggedInAndReady()) return;
+  const [kind, value] = [action.split(':')[0], action.slice(action.indexOf(':') + 1)];
+  if (action === 'toggle') toggle();
+  else if (kind === 'cat') setTemplate({ category: value as Category });
+  else if (kind === 'task') {
+    const task = getState().tasks.find((t) => t.id === value);
+    setTemplate(task ? { taskId: task.id, category: task.category } : { taskId: null });
+  } else if (kind === 'mode') setSettings({ mode: value as TrackingMode });
+  else if (kind === 'idle') setSettings({ idleMinutes: Number(value) || getSettings().idleMinutes });
+}
+
+let hotkeyWanted: string | null = null;
+let wayland = false;
+async function applyHotkey() {
+  const accel = getSettings().hotkey;
+  if (accel === hotkeyWanted) return;
+  hotkeyWanted = accel;
+  if (wayland) {
+    // Wayland doesn't let apps grab global keys; the compositor's own keybind runs `devtime --toggle`.
+    hotkeyStatus.ok = false;
+    hotkeyStatus.message = 'wayland';
+    return;
+  }
+  try {
+    await setHotkey(accel);
+    hotkeyStatus.ok = true;
+    hotkeyStatus.message = '';
+  } catch (e) {
+    hotkeyStatus.ok = false;
+    hotkeyStatus.message = String(e);
+  }
+}
+
+// ---------- reminders ----------
+let workAppSince: number | null = null;
+let lastTimerOffNudge = 0;
+let breakAnchor: number | null = null;
+let lastRunningAt = 0;
+let os = 'linux';
+
+async function checkReminders() {
+  if (!loggedInAndReady()) return;
+  const s = getSettings();
+  const tr = getTracker();
+  const now = Date.now();
+
+  // "You're in Unity but the timer is off"
+  if (s.remindTimerOff && !tr.running && !tr.prompt) {
+    const app = s.mode === 'focus' ? tr.app : await activeApp();
+    const idle = await idleSeconds();
+    const cat = matchRule(app);
+    if (cat && (idle === null || idle < 120)) {
+      workAppSince ??= now;
+      if (now - workAppSince >= s.remindTimerOffMinutes * MIN && now - lastTimerOffNudge > 30 * MIN) {
+        lastTimerOffNudge = now;
+        const how = wayland ? 'click the Devtime tray icon → Start tracking' : `press ${hotkeyLabel(s.hotkey, os)} or use the tray icon`;
+        void notify('Your timer is off', `You've been in ${(app ?? '').split(' ')[0]} for ${s.remindTimerOffMinutes} min without tracking. To start ${catInfo(cat).label.toLowerCase()} time, ${how}.`);
+      }
+    } else {
+      workAppSince = null;
+    }
+  } else {
+    workAppSince = null;
+  }
+
+  // Break nudge after a long stretch.
+  if (tr.running) {
+    lastRunningAt = now;
+    breakAnchor ??= tr.running.start;
+    if (s.breakReminder && now - breakAnchor >= s.breakMinutes * MIN) {
+      void notify('Time for a break', `You've been working for ${dur(now - breakAnchor)} straight. Stand up and stretch for a few minutes.`);
+      breakAnchor = now;
+    }
+  } else if (now - lastRunningAt > 5 * MIN) {
+    breakAnchor = null;
+  }
+}
+
+export function startDesktop() {
+  if (!isDesktop || started) return;
+  started = true;
+
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => {
+      queued = false;
+      pushTray();
+    }, 120);
+  };
+  subscribeStore(schedule);
+  subscribeTracker(schedule);
+  subscribeSettings(() => {
+    schedule();
+    void applyHotkey();
+  });
+  pushTray();
+  void onTrayAction((a) => void handleAction(a));
+
+  void platformInfo().then((info) => {
+    os = info.os;
+    wayland = !!info.wayland;
+    void applyHotkey();
+  });
+
+  window.setInterval(() => void checkReminders(), 15_000);
+
+  // Started with `devtime --toggle` while it wasn't running: start the timer once we're logged in and synced.
+  void takeStartupToggle().then((want) => {
+    if (!want) return;
+    const deadline = Date.now() + 30_000;
+    const wait = window.setInterval(() => {
+      if (loggedInAndReady()) {
+        window.clearInterval(wait);
+        toggle();
+      } else if (Date.now() > deadline) window.clearInterval(wait);
+    }, 500);
+  });
+}

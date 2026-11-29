@@ -1,0 +1,111 @@
+import { Download, GitCommitHorizontal, History, Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useStore } from '../store';
+import { CatChip, Empty, Panel, Seg } from '../ui';
+import { catInfo, dayLabel, dur, sessionMs, startOfDay, timeOfDay, type Session } from '../util';
+
+const catLabel = (c: string) => catInfo(c).label;
+import { SessionEditor } from './SessionEditor';
+
+export function HistoryView() {
+  const st = useStore();
+  const [who, setWho] = useState<string>('all');
+  const [editing, setEditing] = useState<Session | null>(null);
+  const [limitDays, setLimitDays] = useState(14);
+
+  const filtered = useMemo(() => st.sessions.filter((s) => who === 'all' || s.user_id === who), [st.sessions, who]);
+  const days = useMemo(() => {
+    const m = new Map<number, Session[]>();
+    for (const s of filtered) {
+      const d = startOfDay(s.start);
+      m.set(d, [...(m.get(d) ?? []), s]);
+    }
+    return [...m.entries()].sort((a, b) => b[0] - a[0]);
+  }, [filtered]);
+  const taskTitle = (id: string | null) => st.tasks.find((t) => t.id === id)?.title;
+
+  const exportCsv = () => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = ['date,start,end,minutes,person,category,task,note,commits'];
+    for (const s of filtered) {
+      const d = new Date(s.start);
+      lines.push(
+        [d.toLocaleDateString('en-CA'), timeOfDay(s.start), s.end ? timeOfDay(s.end) : '', Math.round(sessionMs(s) / 60000), esc(s.user_name), s.category, esc(taskTitle(s.task_id) ?? ''), esc(s.note), esc(s.auto_note ?? '')].join(','),
+      );
+    }
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `devtime-${new Date().toLocaleDateString('en-CA')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <Panel
+      icon={<History size={18} />}
+      title="Devlog"
+      right={
+        <div className="row">
+          <Seg
+            small
+            value={who}
+            onChange={setWho}
+            options={[{ v: 'all', label: 'Everyone' }, ...st.members.map((m) => ({ v: m.id, label: m.id === st.user?.id ? 'Me' : m.display_name }))]}
+          />
+          <button className="btn" onClick={exportCsv}>
+            <Download size={15} /> CSV
+          </button>
+        </div>
+      }
+    >
+      <p className="desc">Every session with its note — a running record of what got built and when.</p>
+      {days.length === 0 && <Empty>No sessions yet.</Empty>}
+      {days.slice(0, limitDays).map(([day, list]) => (
+        <div className="daygroup" key={day}>
+          <h4>
+            <span>{dayLabel(day)}</span>
+            <span>{dur(list.reduce((a, s) => a + sessionMs(s), 0))}</span>
+          </h4>
+          <div className="list">
+            {[...list].reverse().map((s) => (
+              <div className="item" key={s.id}>
+                <CatChip c={s.category} />
+                <div className="grow">
+                  <div className="title">{s.note || taskTitle(s.task_id) || (s.auto_note ? `${catLabel(s.category)} session` : <span className="dim">No note</span>)}</div>
+                  <div className="sub">
+                    {s.user_name} · {timeOfDay(s.start)} – {s.end ? timeOfDay(s.end) : 'now'}
+                    {s.task_id && s.note && taskTitle(s.task_id) ? ` · ${taskTitle(s.task_id)}` : ''}
+                    {s.pending ? ' · not synced yet' : ''}
+                  </div>
+                  {s.auto_note && (
+                    <div className="autonote" style={{ userSelect: 'text' }}>
+                      <GitCommitHorizontal size={13} />
+                      {s.auto_note}
+                    </div>
+                  )}
+                </div>
+                <div className="time">{dur(sessionMs(s))}</div>
+                <div className="acts">
+                  {s.user_id === st.user?.id && (
+                    <button className="iconbtn small" onClick={() => setEditing(s)} aria-label="Edit">
+                      <Pencil size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {days.length > limitDays && (
+        <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
+          <button className="btn" onClick={() => setLimitDays(limitDays + 14)}>
+            Show older
+          </button>
+        </div>
+      )}
+      {editing && <SessionEditor session={editing} onClose={() => setEditing(null)} />}
+    </Panel>
+  );
+}

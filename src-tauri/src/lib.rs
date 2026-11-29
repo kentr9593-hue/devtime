@@ -1,0 +1,452 @@
+mod focus;
+mod idle;
+
+use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, WindowEvent, Wry};
+use tauri_plugin_autostart::ManagerExt as _;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
+
+// ---------- HTTP bridge (avoids CORS / mixed-content limits of the webview) ----------
+static HTTP: LazyLock<reqwest::Client> =
+    LazyLock::new(|| reqwest::Client::builder().timeout(Duration::from_secs(45)).user_agent(concat!("Devtime/", env!("CARGO_PKG_VERSION"))).build().unwrap());
+
+#[derive(Serialize)]
+struct HttpResult {
+    status: u16,
+    body: String,
+}
+
+#[tauri::command]
+async fn http_request(
+    method: String,
+    url: String,
+    token: Option<String>,
+    body: Option<String>,
+    headers: Option<std::collections::HashMap<String, String>>,
+) -> Result<HttpResult, String> {
+    let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
+    let mut req = HTTP.request(m, &url);
+    if let Some(t) = token {
+        req = req.bearer_auth(t);
+    }
+    for (k, v) in headers.unwrap_or_default() {
+        req = req.header(k, v);
+    }
+    if let Some(b) = body {
+        req = req.header("Content-Type", "application/json").body(b);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
+    let status = res.status().as_u16();
+    let body = res.text().await.map_err(|e| e.to_string())?;
+    Ok(HttpResult { status, body })
+}
+
+// ---------- platform ----------
+#[derive(Serialize)]
+struct PlatformInfo {
+    os: &'static str,
+    idle_method: Option<String>,
+    focus_method: Option<String>,
+    version: String,
+    /// Linux desktop session type, used to explain hotkey limits.
+    wayland: bool,
+    hyprland: bool,
+}
+
+#[tauri::command]
+fn platform_info(app: AppHandle) -> PlatformInfo {
+    PlatformInfo {
+        os: if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "windows") { "windows" } else { "linux" },
+        idle_method: idle::method(),
+        focus_method: focus::method(),
+        version: app.package_info().version.to_string(),
+        wayland: cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        hyprland: cfg!(target_os = "linux") && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some(),
+    }
+}
+
+#[tauri::command]
+async fn idle_seconds() -> Option<f64> {
+    tauri::async_runtime::spawn_blocking(idle::seconds).await.ok().flatten()
+}
+
+#[tauri::command]
+async fn active_app() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(focus::active_app).await.ok().flatten()
+}
+
+#[tauri::command]
+fn set_tray_title(app: AppHandle, title: String) {
+    if let Some(item) = STATUS_ITEM.lock().unwrap().as_ref() {
+        let text = if title.is_empty() { "Not tracking".to_string() } else { format!("● {title}") };
+        let _ = item.set_text(text);
+    }
+    if let Some(tray) = app.tray_by_id("main") {
+        // Shows next to the menu bar icon on macOS (and as the indicator label on some Linux bars).
+        let _ = tray.set_title(if title.is_empty() { None } else { Some(title.as_str()) });
+        let _ = tray.set_tooltip(Some(if title.is_empty() { "Devtime — not tracking".to_string() } else { format!("Devtime — {title}") }));
+    }
+}
+
+fn show(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+#[tauri::command]
+fn show_window(app: AppHandle) {
+    show(&app);
+}
+
+
+// ---------- tray menu ----------
+// The web UI owns the tracker, so it sends us a snapshot whenever something in the menu
+// should change, and we send clicks back as "tray-action" events.
+#[derive(Deserialize, Clone, PartialEq)]
+struct Opt {
+    id: String,
+    label: String,
+}
+#[derive(Deserialize, Clone, PartialEq)]
+struct TrayState {
+    logged_in: bool,
+    running: bool,
+    category: String,
+    categories: Vec<Opt>,
+    task_id: Option<String>,
+    tasks: Vec<Opt>,
+    mode: String,
+    idle_minutes: u32,
+}
+
+static STATUS_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
+static LAST_TRAY: Mutex<Option<TrayState>> = Mutex::new(None);
+static STARTUP_TOGGLE: AtomicBool = AtomicBool::new(false);
+
+const IDLE_CHOICES: &[u32] = &[2, 5, 10, 15, 30];
+
+fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::new(app)?;
+    let status = MenuItem::with_id(app, "status", "Not tracking", false, None::<&str>)?;
+    menu.append(&status)?;
+    *STATUS_ITEM.lock().unwrap() = Some(status);
+
+    if let Some(st) = st.filter(|s| s.logged_in) {
+        let label = if st.running { "Stop tracking" } else { "Start tracking" };
+        menu.append(&MenuItem::with_id(app, "toggle", label, true, None::<&str>)?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+
+        let cats = Submenu::with_id(app, "cats", "Working on", true)?;
+        for c in &st.categories {
+            cats.append(&CheckMenuItem::with_id(app, format!("cat:{}", c.id), &c.label, true, c.id == st.category, None::<&str>)?)?;
+        }
+        menu.append(&cats)?;
+
+        let tasks = Submenu::with_id(app, "tasks", "Task", true)?;
+        tasks.append(&CheckMenuItem::with_id(app, "task:", "No task", true, st.task_id.is_none(), None::<&str>)?)?;
+        for t in &st.tasks {
+            let on = st.task_id.as_deref() == Some(t.id.as_str());
+            tasks.append(&CheckMenuItem::with_id(app, format!("task:{}", t.id), &t.label, true, on, None::<&str>)?)?;
+        }
+        menu.append(&tasks)?;
+
+        let auto = Submenu::with_id(app, "auto", "Auto tracking", true)?;
+        for (id, label) in [("manual", "Off"), ("idle", "Idle"), ("focus", "Focus app")] {
+            auto.append(&CheckMenuItem::with_id(app, format!("mode:{id}"), label, true, st.mode == id, None::<&str>)?)?;
+        }
+        auto.append(&PredefinedMenuItem::separator(app)?)?;
+        for m in IDLE_CHOICES {
+            auto.append(&CheckMenuItem::with_id(app, format!("idle:{m}"), format!("Pause after {m} min idle"), true, st.idle_minutes == *m, None::<&str>)?)?;
+        }
+        if !IDLE_CHOICES.contains(&st.idle_minutes) {
+            auto.append(&CheckMenuItem::with_id(app, "idle:custom", format!("Pause after {} min idle (custom)", st.idle_minutes), false, true, None::<&str>)?)?;
+        }
+        menu.append(&auto)?;
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "show", "Open Devtime", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Quit Devtime", true, None::<&str>)?)?;
+    Ok(menu)
+}
+
+#[tauri::command]
+fn set_tray_state(app: AppHandle, state: TrayState) -> Result<(), String> {
+    {
+        let mut last = LAST_TRAY.lock().unwrap();
+        if last.as_ref() == Some(&state) {
+            return Ok(());
+        }
+        *last = Some(state.clone());
+    }
+    let result = build_menu(&app, Some(&state)).and_then(|menu| match app.tray_by_id("main") {
+        Some(tray) => tray.set_menu(Some(menu)),
+        None => Ok(()),
+    });
+    if std::env::var_os("DEVTIME_DEBUG").is_some() {
+        eprintln!("tray menu: logged_in={} running={} category={} tasks={} mode={} idle={} -> {:?}", state.logged_in, state.running, state.category, state.tasks.len(), state.mode, state.idle_minutes, result.as_ref().err());
+    }
+    if let Err(e) = &result {
+        eprintln!("devtime: couldn't update the tray menu: {e}");
+        *LAST_TRAY.lock().unwrap() = None;
+    }
+    result.map_err(|e| e.to_string())
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    match id {
+        "show" => show(app),
+        "quit" => request_quit(app),
+        "status" => {}
+        other => {
+            let _ = app.emit("tray-action", other.to_string());
+        }
+    }
+}
+
+/// Let the UI close the running session cleanly, then exit. Exits anyway after 3 seconds.
+fn request_quit(app: &AppHandle) {
+    let _ = app.emit("tray-action", "quit".to_string());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        app.exit(0);
+    });
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+/// True once if the app was started with `--toggle` (e.g. from a Hyprland keybind while it wasn't running).
+#[tauri::command]
+fn take_startup_toggle() -> bool {
+    STARTUP_TOGGLE.swap(false, Ordering::SeqCst)
+}
+
+// ---------- hotkey, autostart, notifications ----------
+#[tauri::command]
+fn set_hotkey(app: AppHandle, accel: String) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    let accel = accel.trim();
+    if accel.is_empty() {
+        return Ok(());
+    }
+    gs.register(accel).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn autostart_get(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn autostart_set(app: AppHandle, on: bool) -> Result<bool, String> {
+    let al = app.autolaunch();
+    if on { al.enable() } else { al.disable() }.map_err(|e| e.to_string())?;
+    Ok(al.is_enabled().unwrap_or(on))
+}
+
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
+// ---------- host mode: run the sync server inside the app ----------
+struct Host {
+    port: u16,
+    task: tauri::async_runtime::JoinHandle<()>,
+}
+static HOST: Mutex<Option<Host>> = Mutex::new(None);
+static HOST_ERR: Mutex<Option<String>> = Mutex::new(None);
+
+#[derive(Serialize)]
+struct HostStatus {
+    running: bool,
+    port: Option<u16>,
+    addresses: Vec<String>,
+    data_dir: Option<String>,
+    error: Option<String>,
+}
+
+fn addresses() -> Vec<String> {
+    let mut v: Vec<String> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| !i.is_loopback())
+        .filter_map(|i| match i.ip() {
+            std::net::IpAddr::V4(ip) => Some(ip.to_string()),
+            _ => None,
+        })
+        .collect();
+    v.sort_by_key(|a| !a.starts_with("100.")); // Tailscale first
+    v
+}
+
+fn data_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok()
+}
+
+fn status(app: &AppHandle) -> HostStatus {
+    let h = HOST.lock().unwrap();
+    let running = h.as_ref().map(|h| !h.task.inner().is_finished()).unwrap_or(false);
+    HostStatus {
+        running,
+        port: h.as_ref().map(|h| h.port),
+        addresses: addresses(),
+        data_dir: data_dir(app).map(|d| d.display().to_string()),
+        error: HOST_ERR.lock().unwrap().clone(),
+    }
+}
+
+#[tauri::command]
+fn host_status(app: AppHandle) -> HostStatus {
+    status(&app)
+}
+
+#[tauri::command]
+async fn host_start(app: AppHandle, port: u16) -> Result<HostStatus, String> {
+    {
+        let mut h = HOST.lock().unwrap();
+        if let Some(cur) = h.as_ref() {
+            if cur.port == port && !cur.task.inner().is_finished() {
+                drop(h);
+                return Ok(status(&app));
+            }
+        }
+        if let Some(old) = h.take() {
+            old.task.abort();
+        }
+    }
+    let dir = data_dir(&app).ok_or("no app data folder")?;
+    let db = dir.join("devtime.db");
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    // Give an aborted previous server a moment to release the port.
+    let mut listener = None;
+    for _ in 0..10 {
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(l) => {
+                listener = Some(l);
+                break;
+            }
+            Err(e) => {
+                *HOST_ERR.lock().unwrap() = Some(format!("Port {port} is busy ({e}). Pick another port in Settings → Server."));
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
+    }
+    let Some(listener) = listener else { return Ok(status(&app)) };
+    *HOST_ERR.lock().unwrap() = None;
+    let task = tauri::async_runtime::spawn(async move {
+        if let Err(e) = devtime_server::serve_on(listener, db, true).await {
+            *HOST_ERR.lock().unwrap() = Some(format!("Server stopped: {e}"));
+        }
+    });
+    *HOST.lock().unwrap() = Some(Host { port, task });
+    Ok(status(&app))
+}
+
+/// `devtime --check-idle`: prints what idle/focus detection sees for 30 seconds (for troubleshooting).
+pub fn check_idle() {
+    println!("idle method:  {}", idle::method().unwrap_or_else(|| "none".into()));
+    println!("focus method: {}", focus::method().unwrap_or_else(|| "none".into()));
+    for _ in 0..30 {
+        let i = idle::seconds();
+        println!("idle: {:>8}   focused app: {}", i.map(|s| format!("{s:.1}s")).unwrap_or_else(|| "n/a".into()), focus::active_app().unwrap_or_else(|| "n/a".into()));
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+// ---------- app ----------
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let start_hidden = args.iter().any(|a| a == "--hidden" || a == "--toggle");
+    if args.iter().any(|a| a == "--toggle") {
+        STARTUP_TOGGLE.store(true, Ordering::SeqCst);
+    }
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            // A second `devtime` launch: `--toggle` starts/stops the timer, anything else shows the window.
+            if argv.iter().any(|a| a == "--toggle") {
+                if let Err(e) = app.emit("tray-action", "toggle".to_string()) {
+                    eprintln!("devtime: couldn't pass --toggle to the window: {e}");
+                }
+            } else if !argv.iter().any(|a| a == "--hidden") {
+                show(app);
+            }
+        }))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        let _ = app.emit("tray-action", "toggle".to_string());
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            http_request,
+            platform_info,
+            idle_seconds,
+            active_app,
+            set_tray_title,
+            set_tray_state,
+            show_window,
+            host_status,
+            host_start,
+            quit_app,
+            take_startup_toggle,
+            set_hotkey,
+            autostart_get,
+            autostart_set,
+            notify
+        ])
+        .setup(move |app| {
+            let menu = build_menu(app.handle(), None)?;
+            TrayIconBuilder::with_id("main")
+                .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+                .icon_as_template(cfg!(target_os = "macos"))
+                .tooltip("Devtime")
+                .menu(&menu)
+                // Clicking the icon/timer opens the menu (start/stop, category, task, auto tracking).
+                .show_menu_on_left_click(true)
+                .on_menu_event(|app, e| on_menu(app, e.id.as_ref()))
+                .build(app)?;
+            if !start_hidden {
+                show(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window hides it so tracking keeps running; quit from the tray.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Devtime");
+
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            show(app);
+        }
+        let _ = (app, event);
+    });
+}

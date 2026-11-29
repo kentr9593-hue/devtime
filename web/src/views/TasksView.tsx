@@ -1,0 +1,234 @@
+import { Check, ChevronRight, FileUp, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { api, currentProjectId, mutate, refresh, useStore, type Task } from '../store';
+import { parseDuration, parseTaskList } from '../tasklist';
+import { getTracker, setTemplate, start } from '../tracker';
+import { CatChip, CatSelect, Empty, Modal, Panel } from '../ui';
+import { catColor, dur, type Category } from '../util';
+
+const COLS: { id: Task['status']; label: string }[] = [
+  { id: 'todo', label: 'To do' },
+  { id: 'doing', label: 'In progress' },
+  { id: 'done', label: 'Done' },
+];
+
+export function TasksView({ goTimer }: { goTimer: () => void }) {
+  const st = useStore();
+  const [title, setTitle] = useState('');
+  const [cat, setCat] = useState<Category>('code');
+  const [err, setErr] = useState('');
+  const [importing, setImporting] = useState(false);
+
+  const add = async () => {
+    const pid = currentProjectId();
+    if (!title.trim() || !pid) return;
+    // "Boss fight ~3h" sets an estimate right away.
+    const [parsed] = parseTaskList(title, cat);
+    try {
+      await mutate('POST', `/api/projects/${pid}/tasks`, parsed ? { ...parsed, status: 'todo' } : { title: title.trim(), category: cat });
+      setTitle('');
+      setErr('');
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const move = (t: Task, status: Task['status']) => mutate('PATCH', `/api/tasks/${t.id}`, { status }).catch((e) => setErr(e.message));
+  const [armed, setArmed] = useState<string | null>(null);
+  const del = (t: Task) => {
+    if (armed !== t.id) return setArmed(t.id); // first click arms, second click deletes
+    setArmed(null);
+    mutate('DELETE', `/api/tasks/${t.id}`).catch((e) => setErr(e.message));
+  };
+  const track = (t: Task) => {
+    setTemplate({ taskId: t.id, category: t.category });
+    if (!getTracker().running) start();
+    if (t.status === 'todo') void move(t, 'doing');
+    goTimer();
+  };
+
+  return (
+    <div className="stack">
+      <Panel icon={<ListTodo size={18} />} title="Tasks">
+        <p className="desc">Features, art pieces, bugs — anything you want to see the time on. Shared with everyone on the project.</p>
+        <div className="row">
+          <input className="field" style={{ flex: '1 1 220px' }} placeholder="New task, e.g. Enemy patrol AI ~3h" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <CatSelect value={cat} onChange={setCat} />
+          <button className="btn primary" onClick={add} disabled={!title.trim()}>
+            <Plus size={15} /> Add
+          </button>
+          <button className="btn" onClick={() => setImporting(true)} disabled={!st.online}>
+            <FileUp size={15} /> Import list
+          </button>
+        </div>
+        {err && <div className="err">{err}</div>}
+        {!st.online && <div className="err">Tasks need the server — you're offline right now.</div>}
+      </Panel>
+      <div className="board">
+        {COLS.map((col) => {
+          const list = st.tasks.filter((t) => t.status === col.id);
+          return (
+            <Panel key={col.id} title={`${col.label} · ${list.length}`}>
+              {list.length === 0 && <Empty>Empty</Empty>}
+              {list.map((t) => (
+                <div className="card" key={t.id}>
+                  <div className="t">{t.title}</div>
+                  <div className="row between">
+                    <div className="row">
+                      <CatChip c={t.category} />
+                      <Estimate t={t} onErr={setErr} />
+                    </div>
+                    <div className="row" style={{ gap: 2 }}>
+                      {col.id !== 'done' && (
+                        <button className="iconbtn small" title="Track time on this" onClick={() => track(t)}>
+                          <Play size={14} />
+                        </button>
+                      )}
+                      {col.id === 'todo' && (
+                        <button className="iconbtn small" title="Start it" onClick={() => move(t, 'doing')}>
+                          <ChevronRight size={15} />
+                        </button>
+                      )}
+                      {col.id === 'doing' && (
+                        <button className="iconbtn small" title="Mark done" onClick={() => move(t, 'done')}>
+                          <Check size={15} />
+                        </button>
+                      )}
+                      {col.id === 'done' && (
+                        <button className="iconbtn small" title="Reopen" onClick={() => move(t, 'doing')}>
+                          <ChevronRight size={15} style={{ transform: 'rotate(180deg)' }} />
+                        </button>
+                      )}
+                      <button className="iconbtn small" title={armed === t.id ? 'Click again to delete (logged time is kept)' : 'Delete'} onClick={() => del(t)} style={armed === t.id ? { color: 'var(--danger)' } : undefined}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  {t.estimate_min > 0 && (
+                    <div className="hbar est" style={{ height: 4, marginTop: 8 }}>
+                      <div style={{ width: `${Math.min(100, (t.total_ms / (t.estimate_min * 60_000)) * 100)}%`, background: t.total_ms > t.estimate_min * 60_000 ? 'var(--danger)' : catColor(t.category) }} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </Panel>
+          );
+        })}
+      </div>
+      {importing && <ImportModal onClose={() => setImporting(false)} />}
+    </div>
+  );
+}
+
+/** "1h 20m / 4h" — click it to set or change the estimate. */
+function Estimate({ t, onErr }: { t: Task; onErr: (m: string) => void }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  const save = () => {
+    if (edit === null) return;
+    const min = edit.trim() === '' ? 0 : parseDuration(edit);
+    setEdit(null);
+    if (min === null) return onErr('Estimates look like 4h, 90m or 1h30m.');
+    if (min !== t.estimate_min) mutate('PATCH', `/api/tasks/${t.id}`, { estimate_min: min }).catch((e) => onErr(e.message));
+  };
+  if (edit !== null)
+    return (
+      <input
+        className="field"
+        autoFocus
+        style={{ width: 90, padding: '2px 6px', fontSize: 12.5 }}
+        placeholder="e.g. 4h"
+        value={edit}
+        onChange={(e) => setEdit(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save();
+          if (e.key === 'Escape') setEdit(null);
+        }}
+      />
+    );
+  const over = t.estimate_min > 0 && t.total_ms > t.estimate_min * 60_000;
+  return (
+    <button
+      className="linkbtn dim"
+      style={{ fontSize: 12.5, color: over ? 'var(--danger)' : undefined }}
+      title="Click to set a time estimate"
+      onClick={() => setEdit(t.estimate_min ? dur(t.estimate_min * 60_000).replace(' ', '') : '')}
+    >
+      {dur(t.total_ms)}
+      {t.estimate_min > 0 ? ` / ${dur(t.estimate_min * 60_000)}` : ''}
+    </button>
+  );
+}
+
+const EXAMPLE = `# Code
+- [ ] Inventory system ~4h
+- [~] Mining laser ~2h30m
+- [x] Player movement
+
+# Art
+- [ ] Asteroid sprites ~90m
+- [ ] Refinery building #design ~2h`;
+
+function ImportModal({ onClose }: { onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [cat, setCat] = useState<Category>('code');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const parsed = parseTaskList(text, cat);
+  const go = async () => {
+    const pid = currentProjectId();
+    if (!pid || !parsed.length) return;
+    setBusy(true);
+    try {
+      const r = await api<{ added: number; skipped: number }>('POST', `/api/projects/${pid}/tasks/import`, parsed);
+      await refresh(true);
+      setMsg(`Added ${r.added} task${r.added === 1 ? '' : 's'}${r.skipped ? `, skipped ${r.skipped} already on the board` : ''}.`);
+      setText('');
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const counts = (['todo', 'doing', 'done'] as const).map((s) => parsed.filter((p) => p.status === s).length);
+  return (
+    <Modal title="Import a task list" onClose={onClose}>
+      <p className="desc">
+        Paste a checklist or open a .md / .txt file. <code className="kbd"># Art</code> headings set the category, <code className="kbd">[~]</code> = in progress, <code className="kbd">[x]</code> = done, <code className="kbd">~4h</code> = estimate. Tasks already on the board are skipped.
+      </p>
+      <textarea className="field" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace, monospace', fontSize: 12.5 }} placeholder={EXAMPLE} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row between" style={{ marginTop: 10 }}>
+        <div className="row">
+          <input
+            ref={file}
+            type="file"
+            accept=".md,.txt,.markdown,text/plain"
+            style={{ display: 'none' }}
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f) setText(await f.text());
+              e.target.value = '';
+            }}
+          />
+          <button className="btn" onClick={() => file.current?.click()}>
+            <FileUp size={15} /> Open file
+          </button>
+          <span className="dim" style={{ fontSize: 13 }}>
+            No heading? Use
+          </span>
+          <CatSelect value={cat} onChange={setCat} />
+        </div>
+        <button className="btn primary" disabled={busy || !parsed.length} onClick={go}>
+          Import {parsed.length || ''}
+        </button>
+      </div>
+      {parsed.length > 0 && (
+        <p className="desc" style={{ marginTop: 8, marginBottom: 0 }}>
+          {counts[0]} to do · {counts[1]} in progress · {counts[2]} done
+          {parsed.some((p) => p.estimate_min) ? ` · ${dur(parsed.reduce((a, p) => a + p.estimate_min, 0) * 60_000)} estimated` : ''}
+        </p>
+      )}
+      {msg && <p className="desc" style={{ marginTop: 8, marginBottom: 0 }}>{msg}</p>}
+    </Modal>
+  );
+}

@@ -1,0 +1,143 @@
+// Bridges to the desktop app (Tauri). In a plain browser these fall back gracefully.
+import { invoke } from '@tauri-apps/api/core';
+
+export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+export interface HttpResult {
+  status: number;
+  body: string;
+}
+
+/** HTTP that works everywhere: desktop goes through Rust (no CORS / mixed-content issues). */
+export async function httpRequest(method: string, url: string, token: string | null, body?: unknown, extraHeaders?: Record<string, string>): Promise<HttpResult> {
+  const json = body === undefined ? null : JSON.stringify(body);
+  if (isDesktop) {
+    return invoke<HttpResult>('http_request', { method, url, token, body: json, headers: extraHeaders ?? null });
+  }
+  const headers: Record<string, string> = { ...(extraHeaders ?? {}) };
+  if (json !== null) headers['Content-Type'] = 'application/json';
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const res = await fetch(url, { method, headers, body: json ?? undefined });
+  return { status: res.status, body: await res.text() };
+}
+
+export interface PlatformInfo {
+  os: 'macos' | 'linux' | 'windows' | 'web';
+  idle_method: string | null;
+  focus_method: string | null;
+  version: string;
+  wayland?: boolean;
+  hyprland?: boolean;
+}
+
+export async function platformInfo(): Promise<PlatformInfo> {
+  if (!isDesktop) return { os: 'web', idle_method: null, focus_method: null, version: __APP_VERSION__ };
+  return invoke<PlatformInfo>('platform_info');
+}
+
+/** Seconds since last keyboard/mouse input, or null if this system can't tell us. */
+// Test hook: lets automated tests simulate idle time / focused app in a browser.
+const fake = () => (window as unknown as { __devtimeFake?: { idle?: number | null; app?: string | null } }).__devtimeFake;
+
+export async function idleSeconds(): Promise<number | null> {
+  if (fake()) return fake()!.idle ?? null;
+  if (!isDesktop) return null;
+  try {
+    return await invoke<number | null>('idle_seconds');
+  } catch {
+    return null;
+  }
+}
+
+/** Name of the focused app (e.g. "Unity", "Code"), or null. */
+export async function activeApp(): Promise<string | null> {
+  if (fake()) return fake()!.app ?? null;
+  if (!isDesktop) return null;
+  try {
+    return await invoke<string | null>('active_app');
+  } catch {
+    return null;
+  }
+}
+
+export async function setTrayTitle(title: string) {
+  if (isDesktop) await invoke('set_tray_title', { title }).catch(() => {});
+}
+
+export async function showWindow() {
+  if (isDesktop) await invoke('show_window').catch(() => {});
+}
+
+export interface HostStatus {
+  running: boolean;
+  port: number | null;
+  addresses: string[];
+  data_dir: string | null;
+  error: string | null;
+}
+export async function hostStart(port: number): Promise<HostStatus> {
+  return invoke<HostStatus>('host_start', { port });
+}
+export async function hostStatus(): Promise<HostStatus | null> {
+  if (!isDesktop) return null;
+  return invoke<HostStatus>('host_status').catch(() => null);
+}
+
+export async function windowAction(action: 'minimize' | 'close' | 'pin' | 'unpin') {
+  if (!isDesktop) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const w = getCurrentWindow();
+  if (action === 'minimize') await w.minimize();
+  else if (action === 'close') await w.hide();
+  else await w.setAlwaysOnTop(action === 'pin');
+}
+
+export async function startDragging() {
+  if (!isDesktop) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().startDragging();
+}
+
+// ---------- tray menu, hotkey, autostart, notifications ----------
+export interface TrayState {
+  logged_in: boolean;
+  running: boolean;
+  category: string;
+  categories: { id: string; label: string }[];
+  task_id: string | null;
+  tasks: { id: string; label: string }[];
+  mode: string;
+  idle_minutes: number;
+}
+export async function setTrayState(state: TrayState) {
+  if (isDesktop) await invoke('set_tray_state', { state }).catch((e) => console.warn('tray menu', e));
+}
+
+/** Clicks from the tray menu, the global hotkey and `devtime --toggle` arrive here. */
+export async function onTrayAction(cb: (action: string) => void) {
+  if (!isDesktop) return;
+  const { listen } = await import('@tauri-apps/api/event');
+  await listen<string>('tray-action', (e) => cb(e.payload));
+}
+
+export async function quitApp() {
+  if (isDesktop) await invoke('quit_app').catch(() => {});
+}
+export async function takeStartupToggle(): Promise<boolean> {
+  if (!isDesktop) return false;
+  return invoke<boolean>('take_startup_toggle').catch(() => false);
+}
+/** Registers the start/stop hotkey. Rejects with a message if the system won't allow it. */
+export async function setHotkey(accel: string) {
+  if (isDesktop) await invoke('set_hotkey', { accel });
+}
+export async function autostartGet(): Promise<boolean> {
+  if (!isDesktop) return false;
+  return invoke<boolean>('autostart_get').catch(() => false);
+}
+export async function autostartSet(on: boolean): Promise<boolean> {
+  return invoke<boolean>('autostart_set', { on });
+}
+export async function notify(title: string, body: string) {
+  if (isDesktop) await invoke('notify', { title, body }).catch((e) => console.warn('notification', e));
+}

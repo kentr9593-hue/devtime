@@ -1,0 +1,29 @@
+[package]
+name = "devtime"
+version = "0.2.0"
+description = "Devtime — game dev time tracker"
+edition = "2021"
+
+[lib]
+name = "devtime_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+if-addrs = "0.13"
+devtime-server = { path = "../server" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
