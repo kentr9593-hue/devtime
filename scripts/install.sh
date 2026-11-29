@@ -133,7 +133,7 @@ install_node() {
   if [ "$major" -lt 20 ]; then
     say "Installing Node.js"
     if [ ! -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
-      curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh -o /tmp/nvm-install.sh && bash /tmp/nvm-install.sh </dev/null
+      curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh -o /tmp/nvm-install.sh && mkdir -p "$NVM_DIR" && bash /tmp/nvm-install.sh </dev/null
     fi
     load_tools
     set +eu
