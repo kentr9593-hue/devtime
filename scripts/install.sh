@@ -112,7 +112,7 @@ load_tools() {
 install_rust() {
   if ! have cargo; then
     say "Installing Rust"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal </dev/null
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh && sh /tmp/rustup-init.sh -y --profile minimal </dev/null
     load_tools
   fi
   local minor
@@ -133,7 +133,7 @@ install_node() {
   if [ "$major" -lt 20 ]; then
     say "Installing Node.js"
     if [ ! -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
-      curl -fsSo- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash </dev/null
+      curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh -o /tmp/nvm-install.sh && bash /tmp/nvm-install.sh </dev/null
     fi
     load_tools
     set +eu
