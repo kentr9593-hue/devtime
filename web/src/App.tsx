@@ -8,6 +8,7 @@ import { startDesktop } from './desktop';
 import { installUpdate, startUpdateChecks, useUpdates } from './updates';
 import { startBoardSync } from './board';
 import { startTimelapse, useTimelapse } from './timelapse';
+import { startPomodoro } from './pomodoro';
 import { resolvePrompt, startTracker, useTracker } from './tracker';
 import { Modal } from './ui';
 import { catInfo, dur } from './util';
@@ -65,6 +66,7 @@ export default function App() {
     if (st.token) {
       startPolling();
       startTracker();
+      startPomodoro();
       startAutoNotes();
     }
   }, [st.token]);

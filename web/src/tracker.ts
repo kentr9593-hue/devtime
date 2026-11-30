@@ -480,6 +480,11 @@ export async function tick() {
 
 let loop: number | undefined;
 let trayLoop: number | undefined;
+/** Extra text in front of the tray timer (the Pomodoro countdown). */
+let trayExtra: () => string = () => '';
+export function setTrayExtra(f: () => string) {
+  trayExtra = f;
+}
 export function startTracker() {
   if (loop) return;
   void tick();
@@ -487,8 +492,9 @@ export function startTracker() {
   if (isDesktop) {
     const updateTray = () => {
       const r = t.running;
-      if (!r || !getSettings().trayTimer) return void setTrayTitle('');
-      void setTrayTitle(`${clock(Date.now() - r.start)} ${catInfo(r.category).label}`);
+      const extra = trayExtra();
+      if (!getSettings().trayTimer || (!r && !extra)) return void setTrayTitle('');
+      void setTrayTitle([extra, r ? `${clock(Date.now() - r.start)} ${catInfo(r.category).label}` : ''].filter(Boolean).join('  '));
     };
     updateTray();
     trayLoop = window.setInterval(updateTray, 1000);

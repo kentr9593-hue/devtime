@@ -7,6 +7,7 @@ import { setTemplate, toggle, useTracker } from '../tracker';
 import { CatChip, CatIcon, Empty, Panel, Seg } from '../ui';
 import { catColor, CATEGORIES, clock, dur, overlapMs, startOfDay, DAY, timeOfDay, type Session } from '../util';
 import { SessionEditor } from './SessionEditor';
+import { countdown, skip, usePomodoro } from '../pomodoro';
 
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now());
@@ -54,6 +55,7 @@ export function TimerView() {
               </div>
             </div>
           </div>
+          {s.pomodoro && <PomodoroBar now={now} />}
           <div style={{ marginTop: 16 }} className="catgrid">
             {CATEGORIES.map((c) => (
               <button key={c.id} className={`catbtn ${tr.template.category === c.id ? 'on' : ''}`} style={{ ['--c' as string]: catColor(c.id) }} onClick={() => setTemplate({ category: c.id })}>
@@ -167,6 +169,38 @@ export function TimerView() {
       </Panel>
 
       {editing && <SessionEditor session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+/** "🍅 Focus · 18:42 left ●●○○ [Skip]" under the timer when Pomodoro mode is on. */
+function PomodoroBar({ now }: { now: number }) {
+  const p = usePomodoro();
+  const s = useSettings();
+  if (p.phase === 'off')
+    return (
+      <div className="pomo dim">
+        🍅 Pomodoro is on: start the timer to begin a {s.pomoWork}-minute focus block.
+      </div>
+    );
+  const pct = Math.min(100, ((now - p.since) / p.length) * 100);
+  const every = Math.max(1, s.pomoLongEvery);
+  const inSet = p.phase === 'break' ? ((p.done - 1) % every) + 1 : p.done % every;
+  return (
+    <div className={`pomo ${p.phase}`}>
+      <span className="pomo-label">{p.phase === 'focus' ? '🍅 Focus' : p.long ? '☕ Long break' : '☕ Break'}</span>
+      <span className="pomo-time">{countdown(now)} left</span>
+      <span className="pomo-dots" title={`${p.done} focus block${p.done === 1 ? '' : 's'} done`}>
+        {Array.from({ length: every }, (_, i) => (
+          <i key={i} className={i < inSet ? 'on' : ''} />
+        ))}
+      </span>
+      <button className="btn" onClick={skip}>
+        {p.phase === 'focus' ? 'Break now' : 'Skip break'}
+      </button>
+      <div className="pomo-bar">
+        <div style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }

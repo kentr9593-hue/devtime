@@ -74,11 +74,8 @@ pub fn list(db_path: &Path) -> Vec<BackupInfo> {
     v
 }
 
-/// "2026-11-30_0412Z" (UTC) for file names.
-fn stamp(t: SystemTime) -> String {
-    let secs = t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
-    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    // Days since 1970-01-01 -> civil date (Howard Hinnant's algorithm).
+/// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's algorithm).
+pub(crate) fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -87,8 +84,28 @@ fn stamp(t: SystemTime) -> String {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}_{:02}{:02}Z", rem / 3600, rem % 3600 / 60)
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+/// "2026-11-29"
+pub(crate) fn civil_date(days: i64) -> String {
+    let (y, m, d) = civil(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// "Sun, Nov 29"
+pub(crate) fn weekday_date(days: i64) -> String {
+    const WD: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MO: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let (_, m, d) = civil(days);
+    format!("{}, {} {d}", WD[(days + 4).rem_euclid(7) as usize], MO[(m - 1) as usize])
+}
+
+/// "2026-11-30_0412Z" (UTC) for file names.
+fn stamp(t: SystemTime) -> String {
+    let secs = t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    format!("{}_{:02}{:02}Z", civil_date(days), rem / 3600, rem % 3600 / 60)
 }
 
 /// Make a backup now. Opens its own connection, so it's safe while the server runs.
@@ -212,6 +229,7 @@ mod tests {
         assert_eq!(stamp(UNIX_EPOCH), "1970-01-01_0000Z");
         assert_eq!(stamp(UNIX_EPOCH + Duration::from_secs(1_796_011_920)), "2026-11-30_0412Z");
         assert_eq!(stamp(UNIX_EPOCH + Duration::from_secs(951_782_400)), "2000-02-29_0000Z");
+        assert_eq!(weekday_date(1_796_011_920 / 86_400 - 1), "Sun, Nov 29");
     }
 
     #[test]

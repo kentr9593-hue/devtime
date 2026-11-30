@@ -1,5 +1,5 @@
-import { CalendarDays, ChartColumn, Flame, ListTodo, Target, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { CalendarDays, ChartColumn, Clock3, Flame, Gauge, ListTodo, Target, Users } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 import { HISTORY_DAYS, updateMe, useStore } from '../store';
 import { CatIcon, NumField, Panel, Seg } from '../ui';
 import { addDays, catColor, CATEGORIES, DAY, dur, hours, overlapMs, startOfDay, startOfWeek, type Session } from '../util';
@@ -148,6 +148,14 @@ export function StatsView() {
           </div>
         </Panel>
 
+        <Panel icon={<Gauge size={18} />} title="Estimates vs. actual">
+          <EstimateAccuracy tasks={st.tasks} />
+        </Panel>
+
+        <Panel icon={<Clock3 size={18} />} title="Best hours">
+          <BestHours sessions={sessions} now={now} />
+        </Panel>
+
         {st.members.length > 1 && (
           <Panel icon={<Users size={18} />} title="Team">
             <div className="list">
@@ -162,6 +170,124 @@ export function StatsView() {
         )}
       </div>
     </div>
+  );
+}
+
+/** How long finished tasks really took compared to their estimates. */
+function EstimateAccuracy({ tasks }: { tasks: { id: string; title: string; num: number; category: string; status: string; estimate_min: number; total_ms: number; updated: number }[] }) {
+  const done = tasks.filter((t) => t.status === 'done' && t.estimate_min > 0 && t.total_ms > 0).sort((a, b) => b.updated - a.updated);
+  if (!done.length) return <div className="empty">Give tasks an estimate (like ~2h) and finish them to see how close your guesses are.</div>;
+  const est = done.reduce((a, t) => a + t.estimate_min * 60_000, 0);
+  const real = done.reduce((a, t) => a + t.total_ms, 0);
+  const ratio = real / est;
+  const byCat = CATEGORIES.map((c) => {
+    const list = done.filter((t) => t.category === c.id);
+    const e = list.reduce((a, t) => a + t.estimate_min * 60_000, 0);
+    return { c, n: list.length, r: e ? list.reduce((a, t) => a + t.total_ms, 0) / e : 0 };
+  }).filter((x) => x.n > 0);
+  const verdict = ratio > 1.1 ? `Tasks take ${ratio.toFixed(1)}× your estimates on average` : ratio < 0.9 ? `Tasks take ${Math.round(ratio * 100)}% of your estimates on average` : 'Your estimates are spot on';
+  const max = Math.max(...done.slice(0, 8).map((t) => Math.max(t.total_ms, t.estimate_min * 60_000)));
+  return (
+    <>
+      <p style={{ margin: '0 0 6px' }}>
+        <b>{verdict}</b> <span className="dim small">({done.length} finished task{done.length === 1 ? '' : 's'})</span>
+      </p>
+      {byCat.length > 1 && (
+        <p className="dim small" style={{ margin: '0 0 10px' }}>
+          {byCat.map((x) => `${x.c.label} ${x.r.toFixed(1)}×`).join(' · ')}
+        </p>
+      )}
+      <div className="list">
+        {done.slice(0, 8).map((t) => {
+          const e = t.estimate_min * 60_000;
+          const over = t.total_ms > e;
+          return (
+            <div key={t.id} className="estrow">
+              <div className="row between small">
+                <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {t.num ? <span className="tasknum">#{t.num}</span> : null}
+                  {t.title}
+                </span>
+                <span className={over ? 'err' : 'ok'}>
+                  {dur(t.total_ms)} / {dur(e)}
+                </span>
+              </div>
+              <div className="estbar">
+                <i className="est" style={{ width: `${(e / max) * 100}%` }} />
+                <i className="real" style={{ width: `${(t.total_ms / max) * 100}%`, background: over ? 'var(--danger)' : catColor(t.category) }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="dim small" style={{ marginTop: 6 }}>Bar = time spent, outline = estimate.</div>
+    </>
+  );
+}
+
+/** When you get the most done: hours of the day × weekdays over the last 8 weeks. */
+function BestHours({ sessions, now }: { sessions: Session[]; now: number }) {
+  const HOUR = 3_600_000;
+  const from = addDays(startOfDay(now), -56);
+  const grid = useMemo(() => {
+    const g = Array.from({ length: 7 }, () => new Array(24).fill(0) as number[]);
+    for (const s of sessions) {
+      let a = Math.max(s.start, from);
+      const b = s.end ?? now;
+      while (a < b) {
+        const d = new Date(a);
+        const hourEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime();
+        const seg = Math.min(b, hourEnd) - a;
+        g[(d.getDay() + 6) % 7][d.getHours()] += seg; // Monday first
+        a += seg;
+      }
+    }
+    return g;
+  }, [sessions, from, now]);
+  const max = Math.max(...grid.flat());
+  if (max <= 0) return <div className="empty">Track some time to see when you work best.</div>;
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const FULL_DAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+  const dayTotals = grid.map((r) => r.reduce((a, x) => a + x, 0));
+  const bestDay = dayTotals.indexOf(Math.max(...dayTotals));
+  // Best 3-hour window across all days.
+  const hourTotals = Array.from({ length: 24 }, (_, h) => grid.reduce((a, r) => a + r[h], 0));
+  let bestH = 0;
+  let bestV = -1;
+  for (let h = 0; h < 24; h++) {
+    const v = hourTotals[h] + hourTotals[(h + 1) % 24] + hourTotals[(h + 2) % 24];
+    if (v > bestV) {
+      bestV = v;
+      bestH = h;
+    }
+  }
+  const hl = (h: number) => new Date(2000, 0, 1, h % 24).toLocaleTimeString([], { hour: 'numeric' });
+  return (
+    <>
+      <p style={{ margin: '0 0 10px' }}>
+        You work the most on <b>{FULL_DAYS[bestDay]}</b>, and between <b>{hl(bestH)}</b> and <b>{hl(bestH + 3)}</b>.
+      </p>
+      <div className="hourgrid" role="img" aria-label="Time worked by weekday and hour">
+        <span />
+        {Array.from({ length: 24 }, (_, h) => (
+          <span key={h} className="hg-h">
+            {h % 3 === 0 ? hl(h).replace(':00', '').replace(' ', '') : ''}
+          </span>
+        ))}
+        {grid.map((row, d) => (
+          <Fragment key={d}>
+            <span className="hg-d">{DAYS[d]}</span>
+            {row.map((ms, h) => (
+              <i
+                key={h}
+                style={{ background: ms > 0 ? `rgba(var(--accent-rgb), ${0.15 + 0.85 * (ms / max)})` : undefined }}
+                title={`${DAYS[d]} ${hl(h)}–${hl(h + 1)}: ${dur(ms)} over 8 weeks`}
+              />
+            ))}
+          </Fragment>
+        ))}
+      </div>
+    </>
   );
 }
 

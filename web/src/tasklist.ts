@@ -6,6 +6,8 @@ export interface ParsedTask {
   category: Category;
   status: 'todo' | 'doing' | 'done';
   estimate_min: number;
+  /** From a "## Milestone: Vertical slice" heading above it. */
+  milestone?: string;
 }
 
 const CAT_WORDS: Record<string, Category> = {
@@ -38,10 +40,16 @@ const EST_RE = /(?:~\s*(\d+(?:\.\d+)?\s*h(?:\s*\d+\s*m)?|\d+\s*m)|\(\s*(\d+(?:\.
 export function parseTaskList(text: string, fallback: Category = 'code'): ParsedTask[] {
   const out: ParsedTask[] = [];
   let section: Category = fallback;
+  let milestone: string | undefined;
   for (const raw of text.split(/\r?\n/)) {
     let line = raw.trim();
     if (!line) continue;
     const heading = line.match(/^#{1,6}\s+(.*)$/);
+    const ms = heading?.[1].match(/^milestone(?:\s*[:\-–]\s*|\s+)(.+)$/i);
+    if (ms) {
+      milestone = ms[1].replace(/[*_]/g, '').trim();
+      continue;
+    }
     if (heading) {
       const c = catFromWord(heading[1].replace(/[:*_]/g, ''));
       if (c) section = c;
@@ -72,7 +80,7 @@ export function parseTaskList(text: string, fallback: Category = 'code'): Parsed
       return whole;
     });
     const title = line.replace(/\s+/g, ' ').replace(/\s+[-–:]\s*$/, '').trim();
-    if (title) out.push({ title, category, status, estimate_min });
+    if (title) out.push({ title, category, status, estimate_min, ...(milestone ? { milestone } : {}) });
   }
   return out;
 }

@@ -1,6 +1,6 @@
-import { Check, ChevronRight, FileUp, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, FileUp, Flag, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { api, currentProjectId, mutate, refresh, useStore, type Task } from '../store';
+import { api, currentProjectId, mutate, refresh, useStore, type Milestone, type Task } from '../store';
 import { parseDuration, parseTaskList } from '../tasklist';
 import { getTracker, setTemplate, start } from '../tracker';
 import { CatChip, CatSelect, Empty, Modal, Panel } from '../ui';
@@ -18,6 +18,11 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
   const [cat, setCat] = useState<Category>('code');
   const [err, setErr] = useState('');
   const [importing, setImporting] = useState(false);
+  /** 'all', 'none' (no milestone) or a milestone id */
+  const [msFilter, setMsFilter] = useState('all');
+  const msValid = msFilter === 'all' || msFilter === 'none' || st.milestones.some((m) => m.id === msFilter);
+  const filter = msValid ? msFilter : 'all';
+  const shown = st.tasks.filter((t) => filter === 'all' || (filter === 'none' ? !t.milestone_id : t.milestone_id === filter));
 
   const add = async () => {
     const pid = currentProjectId();
@@ -25,7 +30,8 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
     // "Boss fight ~3h" sets an estimate right away.
     const [parsed] = parseTaskList(title, cat);
     try {
-      await mutate('POST', `/api/projects/${pid}/tasks`, parsed ? { ...parsed, status: 'todo' } : { title: title.trim(), category: cat });
+      const milestone_id = filter !== 'all' && filter !== 'none' ? filter : undefined;
+      await mutate('POST', `/api/projects/${pid}/tasks`, parsed ? { ...parsed, status: 'todo', milestone_id } : { title: title.trim(), category: cat, milestone_id });
       setTitle('');
       setErr('');
     } catch (e) {
@@ -63,9 +69,10 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
         {err && <div className="err">{err}</div>}
         {!st.online && <div className="err">Tasks need the server — you're offline right now.</div>}
       </Panel>
+      <Milestones filter={filter} setFilter={setMsFilter} onErr={setErr} />
       <div className="board">
         {COLS.map((col) => {
-          const list = st.tasks.filter((t) => t.status === col.id);
+          const list = shown.filter((t) => t.status === col.id);
           return (
             <Panel key={col.id} title={`${col.label} · ${list.length}`}>
               {list.length === 0 && <Empty>Empty</Empty>}
@@ -79,6 +86,7 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
                     <div className="row">
                       <CatChip c={t.category} />
                       <Estimate t={t} onErr={setErr} />
+                      {st.milestones.length > 0 && <MilestoneSelect t={t} milestones={st.milestones} onErr={setErr} />}
                     </div>
                     <div className="row" style={{ gap: 2 }}>
                       {col.id !== 'done' && (
@@ -122,6 +130,123 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
   );
 }
 
+/** Milestone strip: progress per milestone, click one to show only its tasks. */
+function Milestones({ filter, setFilter, onErr }: { filter: string; setFilter: (f: string) => void; onErr: (m: string) => void }) {
+  const st = useStore();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [due, setDue] = useState('');
+  const [armed, setArmed] = useState<string | null>(null);
+  const pid = currentProjectId();
+  const add = async () => {
+    if (!name.trim() || !pid) return;
+    try {
+      await mutate('POST', `/api/projects/${pid}/milestones`, { name: name.trim(), due: due ? new Date(`${due}T23:59:00`).getTime() : 0 });
+      setName('');
+      setDue('');
+      setAdding(false);
+    } catch (e) {
+      onErr((e as Error).message);
+    }
+  };
+  const del = (m: Milestone) => {
+    if (armed !== m.id) return setArmed(m.id);
+    setArmed(null);
+    if (filter === m.id) setFilter('all');
+    mutate('DELETE', `/api/milestones/${m.id}`).catch((e) => onErr(e.message));
+  };
+  if (!st.milestones.length && !adding)
+    return (
+      <div className="row">
+        <button className="btn ghost" onClick={() => setAdding(true)} disabled={!st.online}>
+          <Flag size={14} /> Add a milestone
+        </button>
+        <span className="dim small">Group tasks into goals like “Vertical slice”, with a progress bar and an optional due date.</span>
+      </div>
+    );
+  const now = Date.now();
+  return (
+    <div className="milestones">
+      <button className={`ms-chip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>
+        All tasks
+      </button>
+      {st.milestones.map((m) => {
+        const tasks = st.tasks.filter((t) => t.milestone_id === m.id);
+        const done = tasks.filter((t) => t.status === 'done').length;
+        const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+        const spent = tasks.reduce((a, t) => a + t.total_ms, 0);
+        const est = tasks.reduce((a, t) => a + t.estimate_min * 60_000, 0);
+        const days = m.due ? Math.ceil((m.due - now) / 86_400_000) : null;
+        const dueText = days === null ? '' : days < 0 ? `${-days}d overdue` : days === 0 ? 'due today' : `${days}d left`;
+        return (
+          <div key={m.id} className={`ms-card ${filter === m.id ? 'on' : ''}`} onClick={() => setFilter(filter === m.id ? 'all' : m.id)} role="button" tabIndex={0}>
+            <div className="row between">
+              <b>
+                <Flag size={13} /> {m.name}
+              </b>
+              <button
+                className="iconbtn small"
+                title={armed === m.id ? 'Click again to delete (its tasks are kept)' : 'Delete milestone'}
+                style={armed === m.id ? { color: 'var(--danger)' } : undefined}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  del(m);
+                }}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+            <div className="hbar" style={{ height: 6, margin: '6px 0' }}>
+              <div style={{ width: `${pct}%`, background: pct === 100 ? 'var(--accent)' : 'var(--accent)' }} />
+            </div>
+            <div className="dim small">
+              {done}/{tasks.length} done · {pct}%{est ? ` · ${dur(spent)} of ${dur(est)}` : spent ? ` · ${dur(spent)}` : ''}
+              {dueText && <span className={days !== null && days < 0 && pct < 100 ? 'err' : ''}> · {dueText}</span>}
+            </div>
+          </div>
+        );
+      })}
+      <button className={`ms-chip ${filter === 'none' ? 'on' : ''}`} onClick={() => setFilter('none')}>
+        No milestone
+      </button>
+      {adding ? (
+        <div className="row ms-add">
+          <input className="field" autoFocus placeholder="Milestone, e.g. Vertical slice" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
+          <input className="field" type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date (optional)" />
+          <button className="btn primary" onClick={() => void add()} disabled={!name.trim()}>
+            Add
+          </button>
+          <button className="btn" onClick={() => setAdding(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button className="btn ghost" onClick={() => setAdding(true)} disabled={!st.online}>
+          <Plus size={14} /> Milestone
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MilestoneSelect({ t, milestones, onErr }: { t: Task; milestones: Milestone[]; onErr: (m: string) => void }) {
+  return (
+    <select
+      className="mini-select"
+      title="Milestone"
+      value={t.milestone_id ?? ''}
+      onChange={(e) => mutate('PATCH', `/api/tasks/${t.id}`, { milestone_id: e.target.value }).catch((er) => onErr(er.message))}
+    >
+      <option value="">No milestone</option>
+      {milestones.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** "1h 20m / 4h" — click it to set or change the estimate. */
 function Estimate({ t, onErr }: { t: Task; onErr: (m: string) => void }) {
   const [edit, setEdit] = useState<string | null>(null);
@@ -162,7 +287,8 @@ function Estimate({ t, onErr }: { t: Task; onErr: (m: string) => void }) {
   );
 }
 
-const EXAMPLE = `# Code
+const EXAMPLE = `## Milestone: Vertical slice
+# Code
 - [ ] Inventory system ~4h
 - [~] Mining laser ~2h30m
 - [x] Player movement

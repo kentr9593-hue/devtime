@@ -23,6 +23,7 @@ pub const CATEGORIES: &[&str] = &["code", "art", "audio", "design", "testing", "
 const STALE_MS: i64 = 10 * 60 * 1000;
 
 pub mod backup;
+mod discord;
 
 #[derive(rust_embed::Embed)]
 #[folder = "../web/dist"]
@@ -35,10 +36,12 @@ pub struct Config {
     pub open_registration: bool,
 }
 
-struct Inner {
-    db: Mutex<Connection>,
+pub(crate) struct Inner {
+    pub(crate) db: Mutex<Connection>,
     rev: AtomicU64,
     open_registration: bool,
+    /// (user, project) → when their current working stretch began (for Discord start/stop posts).
+    pub(crate) live: Mutex<std::collections::HashMap<(String, String), i64>>,
 }
 type AppState = Arc<Inner>;
 
@@ -94,6 +97,8 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, project_id TEXT NOT NUL
   source TEXT NOT NULL DEFAULT 'manual', updated INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_proj_start ON sessions(project_id, start);
 CREATE INDEX IF NOT EXISTS sessions_running ON sessions(end) WHERE end IS NULL;
+CREATE TABLE IF NOT EXISTS milestones(id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, due INTEGER, created INTEGER NOT NULL);
 "#;
 
 pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
@@ -108,6 +113,13 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "tasks", "estimate_min", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&c, "sessions", "worked_on", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "tasks", "num", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column(&c, "tasks", "milestone_id", "TEXT")?;
+    add_column(&c, "projects", "discord_webhook", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "discord_live", "INTEGER NOT NULL DEFAULT 1")?;
+    add_column(&c, "projects", "discord_daily", "INTEGER NOT NULL DEFAULT 1")?;
+    add_column(&c, "projects", "discord_hour", "INTEGER NOT NULL DEFAULT 21")?;
+    add_column(&c, "projects", "tz_offset", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column(&c, "projects", "discord_last_daily", "TEXT NOT NULL DEFAULT ''")?;
     number_tasks(&c)?;
     Ok(c)
 }
@@ -144,9 +156,16 @@ fn add_column(c: &Connection, table: &str, col: &str, def: &str) -> rusqlite::Re
     Ok(())
 }
 
-pub fn router_with_db(conn: Connection, open_registration: bool) -> Router {
+fn new_state(conn: Connection, open_registration: bool) -> AppState {
     // Start the change counter at the current time, so clients always notice a restarted (or restored) server.
-    let state: AppState = Arc::new(Inner { db: Mutex::new(conn), rev: AtomicU64::new(now_ms() as u64), open_registration });
+    Arc::new(Inner { db: Mutex::new(conn), rev: AtomicU64::new(now_ms() as u64), open_registration, live: Mutex::new(Default::default()) })
+}
+
+pub fn router_with_db(conn: Connection, open_registration: bool) -> Router {
+    router(new_state(conn, open_registration))
+}
+
+fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(|| async { Json(json!({"ok": true, "app": "devtime", "version": env!("CARGO_PKG_VERSION")})) }))
         .route("/api/rev", get(get_rev))
@@ -157,6 +176,9 @@ pub fn router_with_db(conn: Connection, open_registration: bool) -> Router {
         .route("/api/projects", get(list_projects).post(create_project))
         .route("/api/projects/{id}", axum::routing::patch(patch_project).delete(delete_project))
         .route("/api/projects/{id}/members", get(list_members).post(add_member))
+        .route("/api/projects/{id}/discord/test", post(discord_test))
+        .route("/api/projects/{id}/milestones", get(list_milestones).post(create_milestone))
+        .route("/api/milestones/{id}", axum::routing::patch(patch_milestone).delete(delete_milestone))
         .route("/api/projects/{id}/members/{uid}", delete(remove_member))
         .route("/api/projects/{id}/tasks", get(list_tasks).post(create_task))
         .route("/api/projects/{id}/tasks/import", post(import_tasks))
@@ -180,10 +202,14 @@ pub async fn serve_until(
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let conn = open_db(&db_path)?;
+    let state = new_state(conn, open_registration);
     let backups = tokio::spawn(backup::daily_loop(db_path.clone()));
-    let r = axum::serve(listener, router_with_db(conn, open_registration)).with_graceful_shutdown(shutdown).await;
+    let discord = tokio::spawn(discord::run(state.clone()));
+    let r = axum::serve(listener, router(state)).with_graceful_shutdown(shutdown).await;
     backups.abort();
+    discord.abort();
     let _ = backups.await;
+    let _ = discord.await;
     r?;
     Ok(())
 }
@@ -364,14 +390,21 @@ async fn list_projects(State(s): State<AppState>, headers: HeaderMap) -> R {
     let u = auth(&s, &headers)?;
     let db = s.db.lock().unwrap();
     let mut st = db.prepare(
-        "SELECT p.id, p.name, p.color, p.owner_id, (SELECT COUNT(*) FROM members m2 WHERE m2.project_id=p.id), p.github_repo, p.ai_instructions
+        "SELECT p.id, p.name, p.color, p.owner_id, (SELECT COUNT(*) FROM members m2 WHERE m2.project_id=p.id), p.github_repo, p.ai_instructions,
+            p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour
          FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=?1 ORDER BY p.created",
     )?;
     let rows = st
         .query_map([&u.id], |r| {
+            let owner: String = r.get(3)?;
+            let hook: String = r.get(7)?;
             Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "color": r.get::<_, String>(2)?,
-                "owner_id": r.get::<_, String>(3)?, "member_count": r.get::<_, i64>(4)?,
-                "github_repo": r.get::<_, String>(5)?, "ai_instructions": r.get::<_, String>(6)?}))
+                "owner_id": owner, "member_count": r.get::<_, i64>(4)?,
+                "github_repo": r.get::<_, String>(5)?, "ai_instructions": r.get::<_, String>(6)?,
+                // The webhook link is only shown to the owner; everyone else just sees whether it's set.
+                "discord_webhook": if owner == u.id || u.is_admin { hook.clone() } else { String::new() },
+                "discord_set": !hook.is_empty(), "discord_live": r.get::<_, i64>(8)? != 0,
+                "discord_daily": r.get::<_, i64>(9)? != 0, "discord_hour": r.get::<_, i64>(10)?}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -383,6 +416,12 @@ struct ProjectBody {
     color: Option<String>,
     github_repo: Option<String>,
     ai_instructions: Option<String>,
+    discord_webhook: Option<String>,
+    discord_live: Option<bool>,
+    discord_daily: Option<bool>,
+    discord_hour: Option<i64>,
+    /// Minutes to add to UTC to get the owner's local time (for the daily summary hour).
+    tz_offset: Option<i64>,
 }
 async fn create_project(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<ProjectBody>) -> R {
     let u = auth(&s, &headers)?;
@@ -421,6 +460,114 @@ async fn patch_project(State(s): State<AppState>, headers: HeaderMap, Path(id): 
         let i: String = i.chars().take(4000).collect();
         db.execute("UPDATE projects SET ai_instructions=?1 WHERE id=?2", params![i, id])?;
     }
+    if let Some(w) = b.discord_webhook {
+        let w = w.trim().to_string();
+        if !discord::valid_webhook(&w) {
+            return Err(bad("that isn't a Discord webhook link (it starts with https://discord.com/api/webhooks/)"));
+        }
+        db.execute("UPDATE projects SET discord_webhook=?1 WHERE id=?2", params![w, id])?;
+    }
+    if let Some(v) = b.discord_live {
+        db.execute("UPDATE projects SET discord_live=?1 WHERE id=?2", params![v as i64, id])?;
+    }
+    if let Some(v) = b.discord_daily {
+        db.execute("UPDATE projects SET discord_daily=?1 WHERE id=?2", params![v as i64, id])?;
+    }
+    if let Some(h) = b.discord_hour {
+        db.execute("UPDATE projects SET discord_hour=?1 WHERE id=?2", params![h.clamp(0, 23), id])?;
+    }
+    if let Some(t) = b.tz_offset {
+        db.execute("UPDATE projects SET tz_offset=?1 WHERE id=?2", params![t.clamp(-14 * 60, 14 * 60), id])?;
+    }
+    bump(&s);
+    Ok(Json(json!({"ok": true})))
+}
+
+/// Send a test message to the project's Discord channel.
+async fn discord_test(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> R {
+    let u = auth(&s, &headers)?;
+    let (url, name) = {
+        let db = s.db.lock().unwrap();
+        if project_owner(&db, &id)? != u.id && !u.is_admin {
+            return Err(forbidden());
+        }
+        db.query_row("SELECT discord_webhook, name FROM projects WHERE id=?1", [&id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+    };
+    if url.is_empty() {
+        return Err(bad("set a Discord webhook link first"));
+    }
+    discord::send(&url, &format!("✅ Devtime is connected. Updates for **{name}** will show up here.")).await.map_err(|e| bad(&e))?;
+    Ok(Json(json!({"ok": true})))
+}
+
+// ---------- milestones ----------
+async fn list_milestones(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    require_member(&db, &id, &u.id)?;
+    let mut st = db.prepare("SELECT id, name, due, created FROM milestones WHERE project_id=?1 ORDER BY COALESCE(due, 9e15), created")?;
+    let rows = st
+        .query_map([&id], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "due": r.get::<_, Option<i64>>(2)?, "created": r.get::<_, i64>(3)?})))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!(rows)))
+}
+
+#[derive(Deserialize)]
+struct MilestoneBody {
+    name: Option<String>,
+    /// ms since 1970; 0 = no due date
+    due: Option<i64>,
+}
+
+/// The milestone called `name` in a project, created if it doesn't exist yet.
+fn milestone_by_name(db: &Connection, project: &str, name: &str) -> Result<String, ApiErr> {
+    let name: String = name.trim().chars().take(100).collect();
+    if let Some(id) = db.query_row("SELECT id FROM milestones WHERE project_id=?1 AND name=?2 COLLATE NOCASE", params![project, name], |r| r.get(0)).optional()? {
+        return Ok(id);
+    }
+    let id = new_id();
+    db.execute("INSERT INTO milestones(id, project_id, name, due, created) VALUES(?1,?2,?3,NULL,?4)", params![id, project, name, now_ms()])?;
+    Ok(id)
+}
+
+async fn create_milestone(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<MilestoneBody>) -> R {
+    let u = auth(&s, &headers)?;
+    let name = b.name.unwrap_or_default();
+    if name.trim().is_empty() {
+        return Err(bad("milestone needs a name"));
+    }
+    let db = s.db.lock().unwrap();
+    require_member(&db, &id, &u.id)?;
+    let mid = milestone_by_name(&db, &id, &name)?;
+    if let Some(d) = b.due {
+        db.execute("UPDATE milestones SET due=?1 WHERE id=?2", params![if d > 0 { Some(d) } else { None }, mid])?;
+    }
+    bump(&s);
+    Ok(Json(json!({"id": mid})))
+}
+
+async fn patch_milestone(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<MilestoneBody>) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    let pid: String = db.query_row("SELECT project_id FROM milestones WHERE id=?1", [&id], |r| r.get(0)).optional()?.ok_or_else(not_found)?;
+    require_member(&db, &pid, &u.id)?;
+    if let Some(n) = b.name.filter(|n| !n.trim().is_empty()) {
+        db.execute("UPDATE milestones SET name=?1 WHERE id=?2", params![n.trim(), id])?;
+    }
+    if let Some(d) = b.due {
+        db.execute("UPDATE milestones SET due=?1 WHERE id=?2", params![if d > 0 { Some(d) } else { None }, id])?;
+    }
+    bump(&s);
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn delete_milestone(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    let pid: String = db.query_row("SELECT project_id FROM milestones WHERE id=?1", [&id], |r| r.get(0)).optional()?.ok_or_else(not_found)?;
+    require_member(&db, &pid, &u.id)?;
+    db.execute("UPDATE tasks SET milestone_id=NULL WHERE milestone_id=?1", [&id])?;
+    db.execute("DELETE FROM milestones WHERE id=?1", [&id])?;
     bump(&s);
     Ok(Json(json!({"ok": true})))
 }
@@ -495,14 +642,15 @@ async fn list_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
     let now = now_ms();
     let mut st = db.prepare(
         "SELECT t.id, t.title, t.category, t.status, t.created, t.updated,
-            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num
+            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num, t.milestone_id
          FROM tasks t WHERE t.project_id=?1 ORDER BY t.created",
     )?;
     let rows = st
         .query_map(params![id, now], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "category": r.get::<_, String>(2)?,
                 "status": r.get::<_, String>(3)?, "created": r.get::<_, i64>(4)?, "updated": r.get::<_, i64>(5)?,
-                "total_ms": r.get::<_, i64>(6)?, "estimate_min": r.get::<_, i64>(7)?, "num": r.get::<_, i64>(8)?}))
+                "total_ms": r.get::<_, i64>(6)?, "estimate_min": r.get::<_, i64>(7)?, "num": r.get::<_, i64>(8)?,
+                "milestone_id": r.get::<_, Option<String>>(9)?}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -515,6 +663,10 @@ struct TaskBody {
     status: Option<String>,
     /// Time estimate in minutes; 0 = none.
     estimate_min: Option<i64>,
+    /// Milestone id ("" = none).
+    milestone_id: Option<String>,
+    /// Import only: milestone by name (created if needed).
+    milestone: Option<String>,
 }
 fn clean_status(st: &str) -> Result<String, ApiErr> {
     if ["todo", "doing", "done"].contains(&st) { Ok(st.into()) } else { Err(bad("status must be todo, doing or done")) }
@@ -533,9 +685,13 @@ async fn create_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pa
     let now = now_ms();
     let est = b.estimate_min.unwrap_or(0).clamp(0, 100_000);
     let num = next_task_num(&db, &id)?;
+    let ms = match b.milestone_id.filter(|m| !m.is_empty()) {
+        Some(m) => db.query_row("SELECT id FROM milestones WHERE id=?1 AND project_id=?2", params![m, id], |r| r.get::<_, String>(0)).optional()?,
+        None => None,
+    };
     db.execute(
-        "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9)",
-        params![tid, id, title, cat, status, u.id, now, est, num],
+        "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,?10)",
+        params![tid, id, title, cat, status, u.id, now, est, num, ms],
     )?;
     bump(&s);
     Ok(Json(json!({"id": tid, "num": num})))
@@ -573,9 +729,13 @@ async fn import_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): P
         let est = b.estimate_min.unwrap_or(0).clamp(0, 100_000);
         // +1ms each so the board keeps the list's order.
         now += 1;
+        let ms = match b.milestone.as_deref().filter(|m| !m.trim().is_empty()) {
+            Some(m) => Some(milestone_by_name(&tx, &id, m)?),
+            None => None,
+        };
         tx.execute(
-            "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9)",
-            params![new_id(), id, title, cat, status, u.id, now, est, num],
+            "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,?10)",
+            params![new_id(), id, title, cat, status, u.id, now, est, num, ms],
         )?;
         num += 1;
         added += 1;
@@ -602,6 +762,14 @@ async fn patch_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
     }
     if let Some(e) = b.estimate_min {
         db.execute("UPDATE tasks SET estimate_min=?1, updated=?3 WHERE id=?2", params![e.clamp(0, 100_000), id, now])?;
+    }
+    if let Some(m) = b.milestone_id {
+        let m = if m.is_empty() {
+            None
+        } else {
+            Some(db.query_row("SELECT id FROM milestones WHERE id=?1 AND project_id=?2", params![m, pid], |r| r.get::<_, String>(0)).optional()?.ok_or_else(not_found)?)
+        };
+        db.execute("UPDATE tasks SET milestone_id=?1 WHERE id=?2", params![m, id])?;
     }
     bump(&s);
     Ok(Json(json!({"ok": true})))
@@ -720,6 +888,9 @@ async fn upsert_session(State(s): State<AppState>, headers: HeaderMap, Json(b): 
            auto_note=COALESCE(?13, sessions.auto_note), worked_on=COALESCE(?14, sessions.worked_on)",
         params![b.id, b.project_id, u.id, task_id, cat, b.start, b.end, last_seen, note, b.idle_trimmed.unwrap_or(0), source, now, auto_note, worked_on],
     )?;
+    if b.end.is_none() {
+        discord::on_running(&s, &db, &b.project_id, &u.id, &b.id, b.start, &cat, task_id.as_deref());
+    }
     bump(&s);
     let sql = format!("SELECT {SESSION_COLS} FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=?1");
     Ok(Json(db.query_row(&sql, [&b.id], session_row)?))

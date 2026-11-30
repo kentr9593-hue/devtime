@@ -1,4 +1,4 @@
-import { AppWindow, ExternalLink, FolderGit2, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
+import { AppWindow, ExternalLink, FolderGit2, GitBranch, MessageSquare, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
 import { autostartGet, autostartSet, backupNow, boardFind, backupRestore, backupsList, backupsOpenFolder, folderInfo, hostStart, hostStatus, isDesktop, openUrl, platformInfo, timelapseDays, timelapseDelete, timelapseMakeVideo, timelapseOpen, timelapseStatus, uninstallApp, uninstallPreview, type BackupInfo, type FolderInfo, type HostStatus, type PlatformInfo, type TimelapseDay, type TimelapseStatus, type UninstallPreview } from '../platform';
@@ -18,7 +18,7 @@ const WINDOWS_INSTALL = 'irm https://github.com/kentr9593-hue/devtime/releases/l
 /** Adds the start/stop key and start-at-login lines to the Hyprland config (only once), then reloads it. */
 const HYPRLAND_SETUP = "grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, devtime --toggle\\nexec-once = devtime --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
-type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'github' | 'server' | 'appearance' | 'about';
+type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'github' | 'discord' | 'server' | 'appearance' | 'about';
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
@@ -27,6 +27,7 @@ export function SettingsView() {
     { id: 'apps', label: 'Focus apps', icon: AppWindow },
     { id: 'projects', label: 'Projects', icon: FolderGit2 },
     { id: 'github', label: 'GitHub & notes', icon: GitBranch },
+    { id: 'discord', label: 'Discord', icon: MessageSquare },
     { id: 'account', label: 'Account', icon: User },
     { id: 'server', label: 'Server', icon: Server },
     { id: 'appearance', label: 'Appearance', icon: SunMedium },
@@ -48,6 +49,7 @@ export function SettingsView() {
           {page === 'apps' && <Apps />}
           {page === 'projects' && <ProjectFolders />}
           {page === 'github' && <GithubNotes />}
+          {page === 'discord' && <DiscordSettings />}
           {page === 'account' && <Account />}
           {page === 'server' && <ServerPage />}
           {page === 'appearance' && <Appearance />}
@@ -163,6 +165,22 @@ function Tracking() {
         </Row>
         {!isDesktop && <p className="desc">Reminders only work in the desktop app.</p>}
         {info && missing.includes('notifications') && (s.remindTimerOff || s.breakReminder) && <InstallHelp id="notifications" info={info} onRecheck={recheck} />}
+      </Panel>
+      <Panel title="Pomodoro" right={<OnOff value={s.pomodoro} onChange={(pomodoro) => setSettings({ pomodoro })} />}>
+        <p className="desc">Work in focus blocks with short breaks in between. The Timer page and the tray show the countdown, and you get a notification when it’s time for a break and when it’s over.</p>
+        <Row k="Focus block">
+          <NumField value={s.pomoWork} min={5} max={120} step={5} unit="min" onChange={(pomoWork) => setSettings({ pomoWork })} />
+        </Row>
+        <Row k="Break">
+          <NumField value={s.pomoBreak} min={1} max={30} unit="min" onChange={(pomoBreak) => setSettings({ pomoBreak })} />
+        </Row>
+        <Row k="Long break" sub="Instead of a normal break after every few focus blocks.">
+          <NumField value={s.pomoLong} min={5} max={60} step={5} unit="min" onChange={(pomoLong) => setSettings({ pomoLong })} />
+          <NumField value={s.pomoLongEvery} min={2} max={8} unit="blocks" onChange={(pomoLongEvery) => setSettings({ pomoLongEvery })} />
+        </Row>
+        <Row k="Pause the timer during breaks" sub="Breaks don’t count as work time, and the timer starts again when the break ends. Off = breaks are only reminders.">
+          <OnOff value={s.pomoAutoPause} onChange={(pomoAutoPause) => setSettings({ pomoAutoPause })} />
+        </Row>
       </Panel>
       {isDesktop && info && <TimelapsePanel info={info} />}
       <Panel title="Detection status">
@@ -488,6 +506,92 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
           Open folder
         </button>
       </div>
+    </Panel>
+  );
+}
+
+/** Discord updates for the current project (the host's server posts them; the project owner sets them up). */
+function DiscordSettings() {
+  const st = useStore();
+  const project = st.projects.find((p) => p.id === currentProjectId());
+  const isOwner = !!project && !!st.user && (project.owner_id === st.user.id || st.user.is_admin);
+  const [hook, setHook] = useState(project?.discord_webhook ?? '');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setHook(project?.discord_webhook ?? ''), [project?.id, project?.discord_webhook]);
+  if (!project) return <Panel title="Discord"><p className="dim">No project selected.</p></Panel>;
+  const tz = -new Date().getTimezoneOffset();
+  const save = async (patch: Record<string, unknown>, ok?: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await mutate('PATCH', `/api/projects/${project.id}`, { ...patch, tz_offset: tz });
+      if (ok) setMsg({ ok: true, text: ok });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+    setBusy(false);
+  };
+  const test = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await mutate('POST', `/api/projects/${project.id}/discord/test`);
+      setMsg({ ok: true, text: 'Sent! Check your Discord channel.' });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+    setBusy(false);
+  };
+  const hours = Array.from({ length: 24 }, (_, h) => h);
+  return (
+    <Panel title={`Discord updates · ${project.name}`}>
+      <p className="desc">
+        Posts to a Discord channel when someone starts working (“🟢 Bob started working on {project.name}: Code · #6 Mining laser”), when they stop (“⚪ Bob stopped after 2h 15m”), and a summary of the
+        day. Short breaks and switching categories don’t count as stopping. The host computer sends them, so it needs to be on.
+      </p>
+      {!isOwner ? (
+        <p className={project.discord_set ? 'ok' : 'dim'}>{project.discord_set ? 'Discord updates are on for this project.' : 'Not set up. The project owner can turn this on in their Devtime.'}</p>
+      ) : (
+        <>
+          <details className="howto" open={!project.discord_webhook}>
+            <summary>How to get a webhook link (1 minute)</summary>
+            <ol>
+              <li>In Discord, right-click your server’s channel (e.g. #devlog) → <b>Edit Channel</b>.</li>
+              <li>
+                Go to <b>Integrations</b> → <b>Webhooks</b> → <b>New Webhook</b>.
+              </li>
+              <li>
+                Click the new webhook, optionally rename it to “Devtime”, then click <b>Copy Webhook URL</b>.
+              </li>
+              <li>Paste it below and click Save. Anyone with the link can post to that channel, so don’t share it.</li>
+            </ol>
+          </details>
+          <Row k="Webhook link">
+            <input className="field" style={{ width: 300 }} value={hook} placeholder="https://discord.com/api/webhooks/…" onChange={(e) => setHook(e.target.value)} />
+            <button className="btn primary" disabled={busy || hook.trim() === (project.discord_webhook ?? '')} onClick={() => void save({ discord_webhook: hook.trim() }, hook.trim() ? 'Saved. Click Send test to check it.' : 'Discord updates turned off.')}>
+              Save
+            </button>
+            <button className="btn" disabled={busy || !project.discord_webhook} onClick={() => void test()}>
+              Send test
+            </button>
+          </Row>
+          <Row k="Start and stop" sub="A message when someone starts working and when they stop.">
+            <OnOff value={project.discord_live ?? true} onChange={(v) => void save({ discord_live: v })} />
+          </Row>
+          <Row k="Daily summary" sub="Hours per person and category, plus finished tasks. Skipped on days nobody worked.">
+            <select className="field" style={{ width: 110 }} value={project.discord_hour ?? 21} onChange={(e) => void save({ discord_hour: Number(e.target.value) })}>
+              {hours.map((h) => (
+                <option key={h} value={h}>
+                  {new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' })}
+                </option>
+              ))}
+            </select>
+            <OnOff value={project.discord_daily ?? true} onChange={(v) => void save({ discord_daily: v })} />
+          </Row>
+        </>
+      )}
+      {msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}
     </Panel>
   );
 }

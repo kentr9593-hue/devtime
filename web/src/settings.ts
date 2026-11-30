@@ -36,6 +36,15 @@ export interface Settings {
   projectBoards: Record<string, string>;
   /** Keep the task board and Devtime's tasks in sync. */
   boardSync: boolean;
+  /** Pomodoro: focus/break cycles while tracking. */
+  pomodoro: boolean;
+  pomoWork: number;
+  pomoBreak: number;
+  pomoLong: number;
+  /** A long break after this many focus blocks. */
+  pomoLongEvery: number;
+  /** Stop the timer during breaks and start it again after. */
+  pomoAutoPause: boolean;
   /** Take a screenshot every few seconds while tracking (work apps only), for a timelapse video. */
   timelapse: boolean;
   timelapseSeconds: number;
@@ -102,6 +111,12 @@ const defaults: Settings = {
   projectWords: {},
   projectBoards: {},
   boardSync: true,
+  pomodoro: false,
+  pomoWork: 25,
+  pomoBreak: 5,
+  pomoLong: 15,
+  pomoLongEvery: 4,
+  pomoAutoPause: true,
   timelapse: false,
   timelapseSeconds: 60,
   minSessionSeconds: 30,

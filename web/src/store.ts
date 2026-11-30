@@ -19,6 +19,19 @@ export interface Project {
   member_count: number;
   github_repo: string;
   ai_instructions: string;
+  /** Only filled in for the project owner. */
+  discord_webhook?: string;
+  discord_set?: boolean;
+  discord_live?: boolean;
+  discord_daily?: boolean;
+  discord_hour?: number;
+}
+export interface Milestone {
+  id: string;
+  name: string;
+  /** ms, or null for no due date */
+  due: number | null;
+  created: number;
 }
 export interface Member {
   id: string;
@@ -38,6 +51,7 @@ export interface Task {
   estimate_min: number;
   /** Short number per project (#12), for commit messages. */
   num: number;
+  milestone_id?: string | null;
 }
 
 type Op = { kind: 'upsert'; id: string; body: Session } | { kind: 'delete'; id: string };
@@ -48,6 +62,7 @@ export interface State {
   projects: Project[];
   members: Member[];
   tasks: Task[];
+  milestones: Milestone[];
   sessions: Session[]; // server sessions merged with pending local changes
   live: Session[];
   online: boolean;
@@ -74,6 +89,7 @@ let state: State = {
   projects: [],
   members: [],
   tasks: [],
+  milestones: [],
   sessions: [],
   live: [],
   online: false,
@@ -203,14 +219,16 @@ export async function refresh(force = false) {
     if (pid && pid !== getSettings().projectId) setSettings({ projectId: pid });
     if (pid) {
       const from = startOfDay(addDays(Date.now(), -HISTORY_DAYS));
-      const [members, tasks, sessions, live] = await Promise.all([
+      const [members, tasks, sessions, live, milestones] = await Promise.all([
         api<Member[]>('GET', `/api/projects/${pid}/members`),
         api<Task[]>('GET', `/api/projects/${pid}/tasks`),
         api<Session[]>('GET', `/api/projects/${pid}/sessions?from=${from}&to=${Date.now() + DAY}`),
         api<Session[]>('GET', `/api/projects/${pid}/live`),
+        // Older servers don't have milestones yet.
+        api<Milestone[]>('GET', `/api/projects/${pid}/milestones`).catch(() => [] as Milestone[]),
       ]);
       serverSessions = sessions;
-      set({ members, tasks, live, sessions: mergeSessions(), loadedProject: pid });
+      set({ members, tasks, live, milestones, sessions: mergeSessions(), loadedProject: pid });
     }
     lastRev = (await api<{ rev: number }>('GET', '/api/rev')).rev;
     set({ online: true, loaded: true, lastSync: Date.now(), error: null });

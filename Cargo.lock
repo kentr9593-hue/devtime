@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "devtime"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "devtime-server",
  "if-addrs",
@@ -866,12 +866,13 @@ dependencies = [
 
 [[package]]
 name = "devtime-server"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "argon2",
  "axum",
  "mime_guess",
  "rand_core 0.6.4",
+ "reqwest 0.12.28",
  "rusqlite",
  "rust-embed",
  "serde",

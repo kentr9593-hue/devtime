@@ -326,3 +326,34 @@ code.kbd { font-family: var(--mono); background: var(--bg-elevated); padding: 1p
 .tasknum { color: var(--text-dim); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
 textarea.weekly { width: 100%; min-height: 360px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; resize: vertical; white-space: pre-wrap; }
 .tl-rec { color: var(--danger); font-weight: 600; font-size: 12px; }
+/* Milestones (Tasks page) */
+.milestones { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.ms-card { background: var(--bg-surface); border: 2px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px 10px; min-width: 200px; flex: 0 1 260px; cursor: pointer; }
+.ms-card.on, .ms-chip.on { border-color: var(--accent); }
+.ms-card b { display: inline-flex; align-items: center; gap: 6px; }
+.ms-chip { background: var(--bg-surface); border: 2px solid var(--border-subtle); border-radius: var(--radius-md); padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.ms-add .field { width: auto; }
+.mini-select { background: transparent; border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-muted); font-size: 11.5px; padding: 1px 4px; max-width: 110px; }
+details.howto { background: var(--bg-elevated); border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 10px; }
+details.howto summary { cursor: pointer; font-weight: 600; }
+details.howto ol { margin: 8px 0 2px 18px; padding: 0; line-height: 1.6; }
+/* Stats: estimates vs actual, best hours */
+.estrow + .estrow { margin-top: 8px; }
+.estbar { position: relative; height: 8px; margin-top: 3px; }
+.estbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.estbar i.est { border: 1.5px dashed var(--text-dim); box-sizing: border-box; }
+.estbar i.real { opacity: .9; }
+.hourgrid { display: grid; grid-template-columns: 32px repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.hourgrid i { aspect-ratio: 1; border-radius: 2px; background: var(--bg-elevated); }
+.hg-h { font-size: 9.5px; color: var(--text-dim); text-align: left; white-space: nowrap; overflow: visible; width: 0; }
+.hg-d { font-size: 11px; color: var(--text-dim); }
+/* Pomodoro bar (Timer page) */
+.pomo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-elevated); position: relative; overflow: hidden; }
+.pomo.break { background: rgba(var(--accent-rgb), .12); }
+.pomo-label { font-weight: 700; }
+.pomo-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pomo-dots { display: inline-flex; gap: 4px; margin-right: auto; }
+.pomo-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border-subtle); }
+.pomo-dots i.on { background: var(--accent); }
+.pomo-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.pomo-bar div { height: 100%; background: var(--accent); }

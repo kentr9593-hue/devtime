@@ -336,7 +336,12 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
   - drag the edge of a block to fix when it started or ended (for example, if you forgot to stop the timer)
   - click a block to edit it
   - drag across empty space to add time you forgot to track
-- **Stats** (chart icon): hours per day by category, code vs art split, streak, weekly goal, activity calendar, top tasks, team totals.
+- **Stats** (chart icon): hours per day by category, code vs art split, streak, weekly goal, activity calendar, top tasks, team totals. It also shows:
+  - **Estimates vs. actual:** how long finished tasks really took compared to your estimates, overall and per category
+  - **Best hours:** which weekdays and times of day you get the most done, from the last 8 weeks
+- **Milestones** (Tasks page): group tasks into goals like "Vertical slice", each with an optional due date. Every milestone shows a progress bar (tasks done, time spent vs. estimates, days left). Click one to see only its tasks, and pick a task's milestone from the small menu on its card. In an imported list, a heading like `## Milestone: Vertical slice` puts the tasks under it into that milestone.
+- **Pomodoro** (Settings → Tracking, off by default): work in focus blocks (25 min) with breaks (5 min, and a 15-minute break after every 4th block; all adjustable). The Timer page and tray show a 🍅/☕ countdown with a **Break now / Skip break** button, and you get a notification at each switch. With **Pause the timer during breaks** on, breaks don't count as work time and the timer starts again by itself.
+- **Discord** (Settings → Discord, set up by the project owner): posts to a Discord channel when someone starts working and when they stop (with their time per category), plus a daily summary at an hour you pick. Short breaks and switching categories don't count as stopping. The host computer sends these, so it has to be on. To get the webhook link, right-click your channel in Discord → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**, then paste it in Devtime and click **Send test**.
 - **Team & projects** (people icon): who's working right now, project members, and multiple projects.
 - **Settings → Appearance:** dark/light, accent color, timer font, size.
 - **Timelapse** (Settings → Tracking, off by default): a screenshot every 60 seconds (you choose) while the timer runs and a work app is in front, never in a browser or while you're away. Each day becomes a short video with **Make video**. The bottom bar shows **● Timelapse** while it's taking screenshots, and everything stays on your computer. It needs `grim` (Hyprland/Sway) or `scrot` (X11) for screenshots and `ffmpeg` for videos; Devtime shows the install command if one is missing. On a Mac, allow Screen Recording for Devtime when asked.
@@ -367,6 +372,7 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 | `- [~]` | In progress |
 | `- [x]` | Done |
 | `~4h`, `~90m`, `~1h30m`, `(3h)` | Time estimate |
+| `## Milestone: Vertical slice` | Milestone for the tasks under it (created if it doesn't exist) |
 
 Plain lines and `1.` numbered lists work too. Importing the same list again skips tasks that are already on the board.
 
