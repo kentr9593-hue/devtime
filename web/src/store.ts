@@ -199,6 +199,16 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   return data as T;
 }
 
+/** Like `api`, but `null` when the server doesn't have this endpoint (an older host: 404 or 405). */
+export async function optionalApi<T = any>(method: string, path: string, body?: unknown): Promise<T | null> {
+  try {
+    return await api<T>(method, path, body);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return null;
+    throw e;
+  }
+}
+
 // ---------- auth ----------
 export async function login(username: string, password: string, register: boolean, displayName?: string) {
   const r = await api<{ token: string; user: User }>('POST', register ? '/api/register' : '/api/login', {
