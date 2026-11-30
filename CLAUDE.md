@@ -9,6 +9,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Git:** commit and push to `main` on GitHub when a change is finished and working (it builds and the tests pass). Write clear commit messages: a short summary line, then a body that explains what changed and why when that isn't obvious.
 - **Releases:** run `bash scripts/release.sh` only when the maintainer says "release it". Pushing to `main` doesn't publish anything; GitHub Actions builds the Mac/Linux/Windows apps only for a version tag, which `release.sh` creates.
 - **Rename in progress:** the app is being renamed from Devtime to Logbook. Use "Logbook" in new user-facing text. Many identifiers still say "devtime": crate names, `devtime_server`, the `dev.robertkent.devtime` bundle id, `devtime.*` localStorage keys, the Unity package `com.devtime.bridge`, the `devtime-update` script and the GitHub repo URL. Don't rename those on the side. Changing any of them affects installed apps and saved data, so plan it as its own change with the maintainer.
+- Never read `server/src/lib.rs` whole. Search it (grep) or read only the lines you need.
+- Subagents: use `model: haiku` for web-fetch (reading pages) and `model: sonnet` for code reviews, unless the maintainer asks for a stronger review.
 
 ## What this is
 
