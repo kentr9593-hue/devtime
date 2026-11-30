@@ -151,6 +151,9 @@ export function markerDefaults(mac: boolean) {
 }
 
 const KEY = 'devtime.settings';
+/** OBS's own default WebSocket address. */
+export const DEFAULT_OBS_URL = 'ws://localhost:4455';
+
 const defaults: Settings = {
   serverUrl: '',
   hostMode: false,
@@ -208,7 +211,7 @@ const defaults: Settings = {
   ...markerDefaults(typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)),
   markerScreenshots: false,
   obsEnabled: false,
-  obsUrl: 'ws://localhost:4455',
+  obsUrl: DEFAULT_OBS_URL,
   obsPassword: '',
   obsChapters: true,
   pirate: false,

@@ -1,7 +1,7 @@
 // Settings → Recordings: marker keys, screenshots and the OBS connection.
 import { useEffect, useState } from 'react';
 import { isDesktop, obsStatus, type ObsStatus } from '../../platform';
-import { setSettings, useSettings } from '../../settings';
+import { DEFAULT_OBS_URL, setSettings, useSettings } from '../../settings';
 import { CopyCommand, OnOff, Panel } from '../../ui';
 import { Row, usePlatformInfo } from './shared';
 
@@ -42,8 +42,20 @@ export function RecordingSettings() {
         <p className="desc">
           In OBS: <b>Tools</b> → <b>WebSocket Server Settings</b> → tick <b>Enable WebSocket server</b> → <b>Show Connect Info</b>, and copy the password here. Markers then use OBS's own recording time.
         </p>
-        <Row k="Address">
-          <input className="field" style={{ width: 240 }} value={url} onChange={(e) => setUrl(e.target.value)} />
+        <Row k="Address" sub="Empty? Press Tab to fill in the usual one.">
+          <input
+            className="field"
+            style={{ width: 240 }}
+            value={url}
+            placeholder={DEFAULT_OBS_URL}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => {
+              // Tab in an empty box fills in the usual address. Shift+Tab still just moves back.
+              if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || url) return;
+              e.preventDefault();
+              setUrl(DEFAULT_OBS_URL);
+            }}
+          />
         </Row>
         <Row k="Password">
           <input className="field" type="password" style={{ width: 240 }} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
