@@ -1,12 +1,29 @@
+import { FEATURES } from '../../presets';
 // Settings → Appearance.
 import { Timer } from 'lucide-react';
-import { ACCENTS, setSettings, useSettings, type TimerFont } from '../../settings';
-import { Panel, Seg } from '../../ui';
+import { ACCENTS, featureOn, setSettings, useSettings, type TimerFont } from '../../settings';
+import { OnOff, Panel, Seg } from '../../ui';
 import { Row } from './shared';
+
+/** Presets hide tools that don't fit; any of them can be switched back on here. */
+function Tools() {
+  const s = useSettings();
+  return (
+    <Panel title="Tools shown">
+      {FEATURES.filter((f) => f.id !== 'recordings' && f.id !== 'screenTime').map((f) => (
+        <Row key={f.id} k={f.label}>
+          <OnOff value={featureOn(s, f.id)} onChange={(on) => setSettings({ features: { ...s.features, [f.id]: on } })} />
+        </Row>
+      ))}
+    </Panel>
+  );
+}
 
 export function Appearance() {
   const s = useSettings();
   return (
+    <>
+    <Tools />
     <Panel title="Appearance">
       <Row k="Theme">
         <Seg
@@ -51,5 +68,6 @@ export function Appearance() {
         />
       </Row>
     </Panel>
+    </>
   );
 }

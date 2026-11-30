@@ -6,7 +6,7 @@ import { autostartGet, autostartSet, isDesktop, timelapseDays, timelapseDelete, 
 import { hotkeyLabel, hotkeyStatus } from '../../desktop';
 import { InstallHelp } from '../../installs';
 import { useTimelapse } from '../../timelapse';
-import { DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn } from '../../settings';
+import { DEFAULT_HOTKEY, DEFAULT_RULES, featureOn, setSettings, useSettings, type OnReturn } from '../../settings';
 import { useTracker } from '../../tracker';
 import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../../ui';
 import { HYPRLAND_SETUP, Row, usePlatformInfo } from './shared';
@@ -102,6 +102,7 @@ export function Tracking() {
         {info && missing.includes('notifications') && (s.remindTimerOff || s.breakReminder) && <InstallHelp id="notifications" info={info} onRecheck={recheck} />}
       </Panel>
       <BurnoutPanel />
+      {(featureOn(s, 'pomodoro') || s.pomodoro) && (
       <Panel title="Pomodoro" right={<OnOff value={s.pomodoro} onChange={(pomodoro) => setSettings({ pomodoro })} />}>
         <p className="desc">Work in focus blocks with short breaks in between. The Timer page and the tray show the countdown, and you get a notification when it’s time for a break and when it’s over.</p>
         <Row k="Focus block">
@@ -118,7 +119,8 @@ export function Tracking() {
           <OnOff value={s.pomoAutoPause} onChange={(pomoAutoPause) => setSettings({ pomoAutoPause })} />
         </Row>
       </Panel>
-      {isDesktop && info && <TimelapsePanel info={info} />}
+      )}
+      {isDesktop && info && (featureOn(s, 'timelapse') || s.timelapse) && <TimelapsePanel info={info} />}
       <Panel title="Detection status">
         {!isDesktop ? (
           <p className="desc">You're using the browser version, which can't see keyboard/mouse activity. Auto tracking needs the desktop app.</p>

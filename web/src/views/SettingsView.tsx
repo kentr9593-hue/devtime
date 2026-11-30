@@ -1,5 +1,7 @@
 import { AppWindow, Boxes, Bug, Film, FolderGit2, GitBranch, Heart, MessageSquare, Info, Server, SunMedium, Timer, User } from 'lucide-react';
 import { useState } from 'react';
+import { featureOn, useSettings } from '../settings';
+import type { FeatureId } from '../presets';
 import { BugReportsPage } from './BugReport';
 import { About } from './settings/about';
 import { Account } from './settings/account';
@@ -17,15 +19,16 @@ type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'unity' | 'clips' | '
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
-  const pages: { id: Page; label: string; icon: typeof User }[] = [
+  const settings = useSettings();
+  const pages: { id: Page; label: string; icon: typeof User; feature?: FeatureId }[] = [
     { id: 'tracking', label: 'Tracking', icon: Timer },
     { id: 'apps', label: 'Focus apps', icon: AppWindow },
     { id: 'projects', label: 'Projects', icon: FolderGit2 },
-    { id: 'unity', label: 'Unity', icon: Boxes },
-    { id: 'clips', label: 'Clips', icon: Film },
+    { id: 'unity', label: 'Unity', icon: Boxes, feature: 'unity' },
+    { id: 'clips', label: 'Clips', icon: Film, feature: 'clips' },
     { id: 'github', label: 'GitHub & notes', icon: GitBranch },
     { id: 'discord', label: 'Discord', icon: MessageSquare },
-    { id: 'steam', label: 'Steam', icon: Heart },
+    { id: 'steam', label: 'Steam', icon: Heart, feature: 'steam' },
     { id: 'account', label: 'Account', icon: User },
     { id: 'server', label: 'Server', icon: Server },
     { id: 'appearance', label: 'Appearance', icon: SunMedium },
@@ -35,7 +38,7 @@ export function SettingsView() {
   return (
     <>
       <nav className="sidebar">
-        {pages.map((p) => (
+        {pages.filter((p) => !p.feature || featureOn(settings, p.feature)).map((p) => (
           <button key={p.id} className={page === p.id ? 'on' : ''} onClick={() => setPage(p.id)}>
             <p.icon size={18} />
             {p.label}

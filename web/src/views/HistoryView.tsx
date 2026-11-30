@@ -2,6 +2,7 @@ import { CalendarRange, Download, ScrollText, FileCode2, GitCommitHorizontal, Hi
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { CatChip, Empty, Panel, Seg } from '../ui';
+import { featureOn, getSettings } from '../settings';
 import { catInfo, dayLabel, dur, sessionMs, startOfDay, timeOfDay, type Session } from '../util';
 
 const catLabel = (c: string) => catInfo(c).label;
@@ -86,9 +87,11 @@ export function HistoryView() {
             onChange={setWho}
             options={[{ v: 'all', label: 'Everyone' }, ...st.members.map((m) => ({ v: m.id, label: m.id === st.user?.id ? 'Me' : m.display_name }))]}
           />
+          {featureOn(getSettings(), 'patchNotes') && (
           <button className="btn" onClick={() => setPatch(true)} title="Patch notes from finished tasks">
             <ScrollText size={15} /> Patch notes
           </button>
+          )}
           <button className="btn" onClick={() => setWeekly(true)} title="Write up this week">
             <CalendarRange size={15} /> Weekly
           </button>

@@ -1,7 +1,8 @@
 import { Gauge, ListTodo, Pencil, Play, Plus, Square, Timer, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isDesktop } from '../platform';
-import { setSettings, useSettings, type TrackingMode } from '../settings';
+import { useJam } from '../jam';
+import { featureOn, setSettings, useSettings, type TrackingMode } from '../settings';
 import { useStore } from '../store';
 import { setTemplate, toggle, useTracker } from '../tracker';
 import { CatChip, CatIcon, Empty, Panel, Seg } from '../ui';
@@ -23,6 +24,7 @@ export function TimerView() {
   const tr = useTracker();
   const st = useStore();
   const s = useSettings();
+  const jam = useJam();
   const now = useNow();
   const [editing, setEditing] = useState<Session | null | 'new'>(null);
 
@@ -86,7 +88,7 @@ export function TimerView() {
             onChange={(e) => setTemplate({ note: e.target.value })}
           />
         </Panel>
-        <JamPanel now={now} />
+        {(featureOn(s, 'jam') || jam) && <JamPanel now={now} />}
 
         <Panel
           icon={<Zap size={18} />}

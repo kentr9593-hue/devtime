@@ -4,7 +4,8 @@ import { boardFind, folderInfo, type FolderInfo } from '../../platform';
 import { syncBoard, useBoardSync } from '../../board';
 import { syncTodos, useTodoSync } from '../../todos';
 import { scanArt, useStaleExports } from '../../art';
-import { setSettings, useSettings } from '../../settings';
+import { featureOn, setSettings, useSettings } from '../../settings';
+import { PresetPanel } from './presets';
 import { currentProjectId, useStore } from '../../store';
 import { matchProject, projectWords, useTracker } from '../../tracker';
 import { OnOff, Panel } from '../../ui';
@@ -17,6 +18,8 @@ export function ProjectFolders() {
   const tr = useTracker();
   const cur = currentProjectId();
   return (
+    <>
+    <PresetPanel />
     <Panel title="Projects on this computer">
       <p className="desc">
         Tell Logbook where each project lives on this computer. The folder is used for <b>Task from git branch</b>, and its name (plus any extra words) for <b>Switch project by window</b>. These
@@ -25,12 +28,12 @@ export function ProjectFolders() {
       <Row k="Sync with task board" sub="Keeps an Obsidian Kanban board (like GDD/09 Tasks/Board.md) and Logbook’s tasks in step: new cards become tasks, moving a card moves the task, and finishing a task moves its card to Done. Set the board file per project below.">
         <OnOff value={s.boardSync} onChange={(boardSync) => setSettings({ boardSync })} />
       </Row>
-      <Row k="TODO comments become tasks" sub="TODO, FIXME, HACK and BUG comments in the project’s code (e.g. // TODO: tune laser overheating) show up as tasks with their file and line. Delete the comment and the task is marked done. FIXME and BUG go under Testing.">
+      {featureOn(s, 'todos') && (<Row k="TODO comments become tasks" sub="TODO, FIXME, HACK and BUG comments in the project’s code (e.g. // TODO: tune laser overheating) show up as tasks with their file and line. Delete the comment and the task is marked done. FIXME and BUG go under Testing.">
         <OnOff value={s.todoSync} onChange={(todoSync) => setSettings({ todoSync })} />
-      </Row>
-      <Row k="Remind me to re-export art" sub="While you track Art, a notification when an .aseprite/.psd/.kra/.blend file you edited is newer than its exported .png/.gif/.fbx.">
+      </Row>)}
+      {featureOn(s, 'artExports') && (<Row k="Remind me to re-export art" sub="While you track Art, a notification when an .aseprite/.psd/.kra/.blend file you edited is newer than its exported .png/.gif/.fbx.">
         <OnOff value={s.staleExportReminder} onChange={(staleExportReminder) => setSettings({ staleExportReminder })} />
-      </Row>
+      </Row>)}
       {st.projects.length === 0 && <p className="dim">No projects yet.</p>}
       {st.projects.map((p) => (
         <ProjectFolderRow key={p.id} id={p.id} name={p.name} current={p.id === cur} folder={s.projectFolders[p.id] ?? ''} words={s.projectWords[p.id] ?? ''} branch={p.id === cur ? tr.branch : null} matchWords={projectWords(p)} />
@@ -43,6 +46,7 @@ export function ProjectFolders() {
         </p>
       )}
     </Panel>
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import type { FeatureId } from './presets';
 import { BURNOUT_DEFAULTS, type BurnoutLimits } from './burnout';
 import { useSyncExternalStore } from 'react';
 import { load, save, type Category } from './util';
@@ -79,6 +80,8 @@ export interface Settings {
   burnoutLimits: BurnoutLimits;
   /** Years whose Wrapped banner was closed. */
   wrappedDismissed: number[];
+  /** Which tools are shown on this computer (a preset sets them). Missing = shown. */
+  features: Partial<Record<FeatureId, boolean>>;
   /** Vertical timelapse: the whole screen on a blurred background, or the centre cut out. */
   timelapseVertical: 'vertical-blur' | 'vertical-crop';
   breakMinutes: number;
@@ -171,6 +174,7 @@ const defaults: Settings = {
   burnout: true,
   burnoutLimits: BURNOUT_DEFAULTS,
   wrappedDismissed: [],
+  features: {},
   timelapseVertical: 'vertical-blur',
   breakMinutes: 90,
   clips: false,
@@ -206,4 +210,9 @@ export function useSettings() {
     },
     () => current,
   );
+}
+
+/** Is this tool shown? (Presets hide some; everything can be switched back on.) */
+export function featureOn(s: Pick<Settings, 'features'>, id: FeatureId) {
+  return s.features?.[id] !== false;
 }

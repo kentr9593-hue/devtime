@@ -10,6 +10,13 @@ export const CATEGORIES: { id: Category; label: string; dark: string; light: str
   { id: 'other', label: 'Other', dark: '#9887ef', light: '#6a4ce2' },
 ];
 
+const GAMEDEV_NAMES = CATEGORIES.map((c) => c.label);
+/** Show the current project's names for the categories (`null` = the built-in game-dev names).
+ *  The names live on the shared list, so every screen that reads it follows. */
+export function setCategoryLabels(labels: Partial<Record<Category, string>> | null) {
+  CATEGORIES.forEach((c, i) => (c.label = labels?.[c.id] || GAMEDEV_NAMES[i]));
+}
+
 export function catInfo(c: string) {
   return CATEGORIES.find((x) => x.id === c) ?? CATEGORIES[CATEGORIES.length - 1];
 }

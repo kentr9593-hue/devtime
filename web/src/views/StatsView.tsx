@@ -17,7 +17,7 @@ import { WrappedView } from './Wrapped';
 import { ShareCard } from './ShareCard';
 import type { WrappedData } from '../wrapped';
 import { showWrappedBanner } from '../wrapped';
-import { getSettings, setSettings, useSettings } from '../settings';
+import { featureOn, getSettings, setSettings, useSettings } from '../settings';
 
 type Range = 'week' | 'last7' | '30' | '90';
 
@@ -146,7 +146,7 @@ export function StatsView() {
         </div>
       </Panel>
 
-      <WishlistPanel />
+      {featureOn(settings, 'steam') && <WishlistPanel />}
 
       <Panel icon={<CalendarDays size={18} />} title="Activity">
         <Calendar sessions={sessions} now={now} />
@@ -240,7 +240,7 @@ export function StatsView() {
           <BestHours sessions={sessions} now={now} />
         </Panel>
 
-        <UnityPanel from={from} to={to} people={people} tracked={sessions.reduce((a, x) => a + overlapMs(x, from, to, now), 0)} />
+        {featureOn(settings, 'unity') && <UnityPanel from={from} to={to} people={people} tracked={sessions.reduce((a, x) => a + overlapMs(x, from, to, now), 0)} />}
 
         {st.members.length > 1 && (
           <Panel icon={<Users size={18} />} title="Team">

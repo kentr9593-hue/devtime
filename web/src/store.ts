@@ -1,9 +1,10 @@
 // Central data store: auth, server data, polling sync and the offline outbox.
 import { useSyncExternalStore } from 'react';
 import { httpRequest, isDesktop } from './platform';
-import { getSettings, setSettings } from './settings';
+import { projectLabels } from './presets';
+import { getSettings, setSettings, subscribeSettings } from './settings';
 import { logEvent } from './logs';
-import { addDays, DAY, loadRaw, save, startOfDay, type Category, type Session } from './util';
+import { addDays, DAY, loadRaw, save, setCategoryLabels, startOfDay, type Category, type Session } from './util';
 
 export interface User {
   id: string;
@@ -31,6 +32,9 @@ export interface Project {
   discord_bug_channel?: string;
   /** "ok|<ms>" or "err|<message>" from the host's last look at the bug channel. */
   discord_bug_status?: string;
+  /** Presets (hosts from Update 9 on). */
+  preset?: string;
+  category_labels?: Partial<Record<Category, string>>;
   /** Steam (hosts from Update 8 on; undefined on older hosts). */
   steam_appid?: string;
   steam_set?: boolean;
@@ -149,13 +153,21 @@ let state: State = {
 };
 state = { ...state, pending: mine(outbox).length, rejected: mine(rejected) };
 const listeners = new Set<() => void>();
+/** Category names follow the project being looked at. */
+function applyLabels() {
+  setCategoryLabels(projectLabels(state.projects.find((p) => p.id === currentProjectId())));
+}
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
+  applyLabels();
   listeners.forEach((l) => l());
 }
 export function getState() {
   return state;
 }
+// Switching projects is a settings change.
+subscribeSettings(applyLabels);
+
 export function subscribeStore(cb: () => void) {
   listeners.add(cb);
   return () => listeners.delete(cb);
