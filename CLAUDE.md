@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Working with Bob
+
+- Bob is a CS student. Claude writes the code; Bob polishes it.
+- Bob is on Arch Linux with Hyprland. Give terminal commands for that setup, as **one copy-paste block** (chain steps with `&&` instead of splitting them across several blocks).
+- **Git:** commit and push to `main` on GitHub when a change is finished and working (it builds and the tests pass). Write clear commit messages: a short summary line, then a body that explains what changed and why when that isn't obvious.
+- **Releases:** run `bash scripts/release.sh` only when Bob says "release it". Pushing to `main` doesn't publish anything; GitHub Actions builds the Mac/Linux/Windows apps only for a version tag, which `release.sh` creates.
+- **Rename in progress:** the app is being renamed from Devtime to Logbook. Use "Logbook" in new user-facing text. Many identifiers still say "devtime": crate names, `devtime_server`, the `dev.robertkent.devtime` bundle id, `devtime.*` localStorage keys, the Unity package `com.devtime.bridge`, the `devtime-update` script and the GitHub repo URL. Don't rename those on the side. Changing any of them affects installed apps and saved data, so plan it as its own change with Bob.
+
+## What this is
+
+Devtime is a time tracker for game development teams. A Cargo workspace (`server`, `src-tauri`) plus a React/Vite frontend (`web/`) and a Unity package (`unity/`). One user's desktop app acts as the **host** (runs the sync server in-process); teammates connect to it over Tailscale. No cloud backend.
+
+## Commands
+
+```bash
+npm install                      # root; postinstall also installs web/
+npm run dev                      # Tauri dev window with Vite live reload (web on :1420)
+npm run build                    # full Tauri release build
+npm run web                      # web build only: tsc --noEmit + vite build -> web/dist
+npm --prefix web run dev         # browser-only UI; Vite proxies /api to 127.0.0.1:7420
+cargo run --release -p devtime-server -- --port 7420 --data ./devtime-data   # standalone server
+
+cargo test                       # all Rust tests (server integration tests + unit tests in src-tauri)
+cargo test -p devtime-server --test events          # one integration test file
+cargo test -p devtime-server restore_while_clients  # one test by name
+cargo test -p devtime <name>     # src-tauri unit tests (scan.rs, clips.rs, unity.rs); server/src/backup.rs also has unit tests
+```
+
+There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) is the type check.
+
+- `python3 scripts/unity-meta.py` — run after adding any file under `unity/` (Unity needs a `.meta` per file).
+- `bash scripts/release.sh [x.y.z]` — bumps the version in `package.json`, `web/package.json`, `src-tauri/tauri.conf.json`, both `Cargo.toml`s and `Cargo.lock`, commits **everything** (`git add -A`), tags and pushes. `.github/workflows/release.yml` then builds Mac/Linux/Windows on the tag. Run it **only** when Bob says "release it"; keep those version fields in sync if editing by hand.
+
+## Architecture
+
+**server/** (`devtime-server`, axum + rusqlite). Nearly everything is in `server/src/lib.rs`: the schema, all routes, auth (argon2 passwords, bearer tokens in a `tokens` table) and membership checks.
+- Schema migrations are additive: `CREATE TABLE IF NOT EXISTS` in `SCHEMA`, then `add_column(...)` calls in `open_db`. Add new columns there with a default; never rewrite existing tables.
+- A single global `rev` counter is bumped (`bump()`) on every mutation; clients poll `GET /api/rev` and only refetch when it changes. Any new write handler must call `bump`.
+- Running sessions are heartbeated via `POST /api/sessions` (upsert); sessions with no heartbeat for `STALE_MS` (10 min) are closed at `last_seen`.
+- `web/dist` is embedded into the binary with `rust-embed` (`allow_missing`), so browsers can use the host URL directly. Build the web app before a server build if you need the UI served.
+- `backup.rs`: DB backups/restore (restore works while clients are connected, see `tests/restore_live.rs`). `discord.rs`: webhook posts (live start/stop, daily summary, builds) and a bot that pulls bug reports from a Discord channel into tasks.
+- Entry points: `run`/`serve_on` (standalone `main.rs`) and `serve_until` (graceful shutdown, used by the desktop host mode and tests). Integration tests spin up a real server on `127.0.0.1:0` and fake Discord with a raw TCP listener.
+
+**src-tauri/** (Tauri 2 desktop shell, crate `devtime`). `lib.rs` holds the `#[tauri::command]`s, tray, hotkeys, CLI flags (`--toggle`, `--clip`, `--hidden`, `--check-idle`, `--uninstall`) and **host mode** (starts/stops `devtime_server::serve_until` on the app's own DB). Per-feature modules: `idle.rs`/`focus.rs` (OS idle time and focused app, incl. Wayland/Hyprland), `clips.rs` (instant replay), `timelapse.rs`, `scan.rs` (TODO-comment scanning into tasks), `unity.rs` (localhost bridge, below), `uninstall.rs`.
+- `http_request` command: the desktop UI routes all server HTTP through Rust to avoid CORS/mixed-content issues in the webview.
+
+**web/** (React 19 + TS, no router, no state library). Feature modules are plain TS singletons started from `App.tsx` (`startPolling`, `startTracker`, `startUnity`, `startClips`, ...) and exposed to components via `useSyncExternalStore` hooks.
+- `store.ts`: auth, server data, 5 s polling against `/api/rev`, and an **offline outbox** (session upserts/deletes queued in localStorage, flushed before each refresh). Session edits must go through the outbox path so they survive offline.
+- `platform.ts`: the only place that calls Tauri `invoke`; every function falls back gracefully when `isDesktop` is false (plain browser). Keep that contract. `window.__devtimeFake` lets browser tests fake idle/focus.
+- `settings.ts`: per-device settings in localStorage (`devtime.settings`), not synced to the server.
+- `tracker.ts`: the timer/idle/auto-category logic. Views live in `web/src/views/`.
+- New server fields should be tolerated as absent by the client (older hosts may not have them; see the milestones `.catch` in `store.ts`).
+
+**unity/com.devtime.bridge/** — Unity package. Editor side posts play-mode/compile/build/error/scene events to the desktop app's localhost bridge (`src-tauri/src/unity.rs`: random port + token written to `<app data>/unity-bridge.json`; requests carrying an `Origin` header are refused). Runtime side is an in-game bug reporter.
+
+## Conventions
+
+- The README is written for non-technical users (copy-paste steps). Keep user-facing text, error messages and README edits in that plain style.
+- Categories are fixed: `code, art, audio, design, testing, planning, other` (`CATEGORIES` in server lib.rs, mirrored in `web/src/util.ts`).
