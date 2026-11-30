@@ -34,6 +34,7 @@ mod projects;
 mod sessions;
 mod tasks;
 mod web;
+mod wrapped;
 
 use accounts::*;
 use bugs::*;
@@ -45,6 +46,7 @@ use projects::*;
 use sessions::*;
 use tasks::*;
 use web::*;
+use wrapped::*;
 
 pub struct Config {
     pub db_path: PathBuf,
@@ -144,6 +146,7 @@ fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/events", get(list_events).post(add_events))
         .route("/api/projects/{id}/goals", get(list_goals).post(create_goal))
         .route("/api/goals/{id}", axum::routing::patch(patch_goal).delete(delete_goal))
+        .route("/api/projects/{id}/wrapped", get(wrapped))
         .route("/api/projects/{id}/milestones", get(list_milestones).post(create_milestone))
         .route("/api/milestones/{id}", axum::routing::patch(patch_milestone).delete(delete_milestone))
         .route("/api/bugs", get(list_bugs).post(create_bug))
