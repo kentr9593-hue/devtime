@@ -6,6 +6,8 @@ import { currentProjectId, startPolling, useStore } from './store';
 import { startAutoNotes } from './notes';
 import { startDesktop } from './desktop';
 import { installUpdate, startUpdateChecks, useUpdates } from './updates';
+import { startBoardSync } from './board';
+import { startTimelapse, useTimelapse } from './timelapse';
 import { resolvePrompt, startTracker, useTracker } from './tracker';
 import { Modal } from './ui';
 import { catInfo, dur } from './util';
@@ -37,6 +39,7 @@ export default function App() {
   const st = useStore();
   const tr = useTracker();
   const up = useUpdates();
+  const tl = useTimelapse();
   const [tab, setTab] = useState<Tab>('timer');
   const [pinned, setPinned] = useState(false);
   const [version, setVersion] = useState('');
@@ -53,6 +56,8 @@ export default function App() {
     platformInfo().then((i) => setVersion(i.version));
     startDesktop();
     startUpdateChecks();
+    startBoardSync();
+    startTimelapse();
     if (isDesktop && s.hostMode) void hostStart(s.hostPort).catch(() => {});
   }, []);
 
@@ -150,6 +155,11 @@ export default function App() {
             {Math.round(s.uiScale * 100)}%
             <button onClick={() => setSettings({ uiScale: Math.min(1.6, +(s.uiScale + 0.05).toFixed(2)) })}>+</button>
           </span>
+          {tl.capturing && (
+            <span className="tl-rec" title="Timelapse is taking screenshots while you work (Settings → Tracking → Timelapse)">
+              ● Timelapse
+            </span>
+          )}
           {up.info?.available && up.phase !== 'failed' && (
             <button className="update-pill" disabled={up.phase === 'updating'} onClick={() => void installUpdate()} title="Installs the new version. Devtime closes and reopens in a few seconds; a running timer keeps going.">
               {up.phase === 'updating' ? 'Updating… Devtime will reopen' : `Update to v${up.info.latest}`}

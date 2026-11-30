@@ -153,6 +153,39 @@ export async function folderInfo(path: string): Promise<FolderInfo> {
   if (!isDesktop) return { exists: false, is_git: false, branch: null };
   return invoke<FolderInfo>('folder_info', { path });
 }
+// ---------- timelapse ----------
+export interface TimelapseStatus {
+  tool: string | null;
+  /** "grim" / "scrot" to install, or "unsupported". */
+  missing: string | null;
+  ffmpeg: boolean;
+  dir: string;
+}
+export interface TimelapseDay {
+  day: string;
+  frames: number;
+  bytes: number;
+  video: string | null;
+}
+export const timelapseStatus = () => invoke<TimelapseStatus>('timelapse_status');
+export const timelapseCapture = (day: string, name: string) => invoke<string>('timelapse_capture', { day, name });
+export const timelapseDays = () => (isDesktop ? invoke<TimelapseDay[]>('timelapse_days') : Promise.resolve([]));
+export const timelapseMakeVideo = (day: string) => invoke<string>('timelapse_make_video', { day });
+export const timelapseDelete = (day: string) => invoke<void>('timelapse_delete', { day });
+export const timelapseOpen = (file?: string) => invoke<void>('timelapse_open', { file: file ?? null });
+
+// ---------- task board files ----------
+export async function boardFind(folder: string): Promise<string[]> {
+  return isDesktop && folder.trim() ? invoke<string[]>('board_find', { folder }) : [];
+}
+export async function boardRead(folder: string, rel: string): Promise<{ text: string; mtime: number }> {
+  return invoke<{ text: string; mtime: number }>('board_read', { folder, rel });
+}
+/** Fails with "changed" if the file was edited since it was read. Returns the new mtime. */
+export async function boardWrite(folder: string, rel: string, text: string, mtime: number): Promise<number> {
+  return invoke<number>('board_write', { folder, rel, text, mtime });
+}
+
 /** Branch checked out in the folder, or null. */
 export async function gitBranch(path: string): Promise<string | null> {
   if (!isDesktop || !path.trim()) return null;

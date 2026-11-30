@@ -1,4 +1,4 @@
-import { Download, FileCode2, GitCommitHorizontal, History, Pencil } from 'lucide-react';
+import { CalendarRange, Download, FileCode2, GitCommitHorizontal, History, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { CatChip, Empty, Panel, Seg } from '../ui';
@@ -7,6 +7,7 @@ import { catInfo, dayLabel, dur, sessionMs, startOfDay, timeOfDay, type Session 
 const catLabel = (c: string) => catInfo(c).label;
 import { SessionEditor } from './SessionEditor';
 import { Timeline } from './Timeline';
+import { WeeklySummary } from './WeeklySummary';
 
 export function HistoryView() {
   const st = useStore();
@@ -14,6 +15,7 @@ export function HistoryView() {
   const [editing, setEditing] = useState<Session | null>(null);
   const [limitDays, setLimitDays] = useState(14);
   const [view, setView] = useState<'list' | 'timeline'>('list');
+  const [weekly, setWeekly] = useState(false);
 
   const filtered = useMemo(() => st.sessions.filter((s) => who === 'all' || s.user_id === who), [st.sessions, who]);
   const days = useMemo(() => {
@@ -64,6 +66,9 @@ export function HistoryView() {
             onChange={setWho}
             options={[{ v: 'all', label: 'Everyone' }, ...st.members.map((m) => ({ v: m.id, label: m.id === st.user?.id ? 'Me' : m.display_name }))]}
           />
+          <button className="btn" onClick={() => setWeekly(true)} title="Write up this week">
+            <CalendarRange size={15} /> Weekly
+          </button>
           <button className="btn" onClick={exportCsv}>
             <Download size={15} /> CSV
           </button>
@@ -94,7 +99,7 @@ export function HistoryView() {
                   {s.auto_note && (
                     <div className="autonote" style={{ userSelect: 'text' }}>
                       <GitCommitHorizontal size={13} />
-                      {s.auto_note}
+                      {withTaskNames(s.auto_note, st.tasks)}
                     </div>
                   )}
                 </div>
@@ -119,6 +124,7 @@ export function HistoryView() {
         </div>
       )}
       {editing && <SessionEditor session={editing} onClose={() => setEditing(null)} />}
+      {weekly && <WeeklySummary who={who} onClose={() => setWeekly(false)} />}
     </Panel>
   );
 }
@@ -142,4 +148,12 @@ function WorkedOn({ text }: { text: string }) {
       </span>
     </div>
   );
+}
+
+/** "Fix laser overheating (fixes #12)" → "… (fixes #12 Mining laser)" so commit references are readable. */
+function withTaskNames(text: string, tasks: { num: number; title: string }[]) {
+  return text.replace(/(?:#|\bT-?)(\d{1,5})\b/g, (m, n) => {
+    const t = tasks.find((x) => x.num === Number(n));
+    return t ? `${m} “${t.title}”` : m;
+  });
 }

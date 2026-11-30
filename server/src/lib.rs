@@ -107,7 +107,28 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "sessions", "auto_note", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "tasks", "estimate_min", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&c, "sessions", "worked_on", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "tasks", "num", "INTEGER NOT NULL DEFAULT 0")?;
+    number_tasks(&c)?;
     Ok(c)
+}
+
+/// Give every task without a number (#1, #2… per project) one, in the order they were created.
+fn number_tasks(c: &Connection) -> rusqlite::Result<()> {
+    let projects: Vec<String> = c.prepare("SELECT DISTINCT project_id FROM tasks WHERE num=0")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    for pid in projects {
+        let mut next: i64 = c.query_row("SELECT COALESCE(MAX(num),0) FROM tasks WHERE project_id=?1", [&pid], |r| r.get(0))?;
+        let ids: Vec<String> =
+            c.prepare("SELECT id FROM tasks WHERE project_id=?1 AND num=0 ORDER BY created, id")?.query_map([&pid], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        for id in ids {
+            next += 1;
+            c.execute("UPDATE tasks SET num=?1 WHERE id=?2", params![next, id])?;
+        }
+    }
+    Ok(())
+}
+
+fn next_task_num(c: &Connection, project: &str) -> rusqlite::Result<i64> {
+    c.query_row("SELECT COALESCE(MAX(num),0)+1 FROM tasks WHERE project_id=?1", [project], |r| r.get(0))
 }
 
 /// Add a column to an existing table if it isn't there yet (simple forward-only migrations).
@@ -474,14 +495,14 @@ async fn list_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
     let now = now_ms();
     let mut st = db.prepare(
         "SELECT t.id, t.title, t.category, t.status, t.created, t.updated,
-            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min
+            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num
          FROM tasks t WHERE t.project_id=?1 ORDER BY t.created",
     )?;
     let rows = st
         .query_map(params![id, now], |r| {
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "category": r.get::<_, String>(2)?,
                 "status": r.get::<_, String>(3)?, "created": r.get::<_, i64>(4)?, "updated": r.get::<_, i64>(5)?,
-                "total_ms": r.get::<_, i64>(6)?, "estimate_min": r.get::<_, i64>(7)?}))
+                "total_ms": r.get::<_, i64>(6)?, "estimate_min": r.get::<_, i64>(7)?, "num": r.get::<_, i64>(8)?}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -511,12 +532,13 @@ async fn create_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pa
     let tid = new_id();
     let now = now_ms();
     let est = b.estimate_min.unwrap_or(0).clamp(0, 100_000);
+    let num = next_task_num(&db, &id)?;
     db.execute(
-        "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)",
-        params![tid, id, title, cat, status, u.id, now, est],
+        "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9)",
+        params![tid, id, title, cat, status, u.id, now, est, num],
     )?;
     bump(&s);
-    Ok(Json(json!({"id": tid})))
+    Ok(Json(json!({"id": tid, "num": num})))
 }
 
 /// Add many tasks at once. Titles already on the board (any status, ignoring case) are skipped.
@@ -533,6 +555,7 @@ async fn import_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): P
         .filter_map(Result::ok)
         .map(|t| t.trim().to_lowercase())
         .collect();
+    let mut num = next_task_num(&db, &id)?;
     let tx = db.transaction()?;
     let (mut added, mut skipped) = (0, 0);
     let mut now = now_ms();
@@ -551,9 +574,10 @@ async fn import_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): P
         // +1ms each so the board keeps the list's order.
         now += 1;
         tx.execute(
-            "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)",
-            params![new_id(), id, title, cat, status, u.id, now, est],
+            "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9)",
+            params![new_id(), id, title, cat, status, u.id, now, est, num],
         )?;
+        num += 1;
         added += 1;
     }
     tx.commit()?;

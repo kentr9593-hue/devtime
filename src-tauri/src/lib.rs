@@ -1,5 +1,6 @@
 mod focus;
 mod idle;
+mod timelapse;
 mod uninstall;
 
 use serde::{Deserialize, Serialize};
@@ -541,6 +542,135 @@ fn git_branch(path: String) -> Option<String> {
     read_branch(&expand_home(&path))
 }
 
+// ---------- task board files (Obsidian Kanban) ----------
+const SKIP_DIRS: &[&str] = &[".git", ".obsidian", "Library", "Temp", "Logs", "obj", "Build", "Builds", "UserSettings", "node_modules", "target", ".vs", ".idea"];
+
+/// Markdown files under `folder` that are Obsidian Kanban boards (relative paths).
+#[tauri::command]
+fn board_find(folder: String) -> Vec<String> {
+    let root = expand_home(&folder);
+    let mut found = Vec::new();
+    let mut stack = vec![(root.clone(), 0usize)];
+    let mut visited = 0usize;
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            visited += 1;
+            if visited > 20_000 || found.len() >= 20 {
+                break;
+            }
+            let path = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if depth < 6 && !SKIP_DIRS.contains(&name.as_str()) {
+                    stack.push((path, depth + 1));
+                }
+            } else if name.ends_with(".md") {
+                let head: String = std::fs::read_to_string(&path).unwrap_or_default().chars().take(400).collect();
+                if head.contains("kanban-plugin") {
+                    if let Ok(rel) = path.strip_prefix(&root) {
+                        found.push(rel.to_string_lossy().replace('\\', "/"));
+                    }
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Resolve a board path inside the project folder (refuses anything outside it, or not .md).
+fn board_path(folder: &str, rel: &str) -> Result<std::path::PathBuf, String> {
+    let root = expand_home(folder).canonicalize().map_err(|_| "project folder not found".to_string())?;
+    let p = root.join(rel.trim().trim_start_matches(['/', '\\']));
+    let p = p.canonicalize().map_err(|_| format!("{} not found", rel.trim()))?;
+    if !p.starts_with(&root) || p.extension().and_then(|e| e.to_str()) != Some("md") {
+        return Err("the board has to be a .md file inside the project folder".into());
+    }
+    Ok(p)
+}
+
+fn mtime_ms(p: &std::path::Path) -> i64 {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+#[derive(Serialize)]
+struct BoardFile {
+    text: String,
+    mtime: i64,
+}
+
+#[tauri::command]
+fn board_read(folder: String, rel: String) -> Result<BoardFile, String> {
+    let p = board_path(&folder, &rel)?;
+    Ok(BoardFile { text: std::fs::read_to_string(&p).map_err(|e| e.to_string())?, mtime: mtime_ms(&p) })
+}
+
+/// Write the board only if nobody (e.g. Obsidian) changed it since it was read. Returns the new mtime.
+#[tauri::command]
+fn board_write(folder: String, rel: String, text: String, mtime: i64) -> Result<i64, String> {
+    let p = board_path(&folder, &rel)?;
+    if mtime_ms(&p) != mtime {
+        return Err("changed".into());
+    }
+    let tmp = p.with_extension("md.devtime-tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+    Ok(mtime_ms(&p))
+}
+
+// ---------- timelapse ----------
+fn timelapse_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    data_dir(app).map(|d| d.join("timelapse")).ok_or_else(|| "no app data folder".into())
+}
+
+#[tauri::command]
+fn timelapse_status(app: AppHandle) -> Result<timelapse::Status, String> {
+    Ok(timelapse::status(&timelapse_root(&app)?))
+}
+
+#[tauri::command]
+async fn timelapse_capture(app: AppHandle, day: String, name: String) -> Result<String, String> {
+    let root = timelapse_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || timelapse::capture(&root, &day, &name)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn timelapse_days(app: AppHandle) -> Result<Vec<timelapse::Day>, String> {
+    Ok(timelapse::days(&timelapse_root(&app)?))
+}
+
+#[tauri::command]
+async fn timelapse_make_video(app: AppHandle, day: String) -> Result<String, String> {
+    let root = timelapse_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || timelapse::make_video(&root, &day)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn timelapse_delete(app: AppHandle, day: String) -> Result<(), String> {
+    timelapse::delete_day(&timelapse_root(&app)?, &day)
+}
+
+/// Open the timelapse folder (or a video in it) with the system's default app.
+#[tauri::command]
+fn timelapse_open(app: AppHandle, file: Option<String>) -> Result<(), String> {
+    let root = timelapse_root(&app)?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let target = match file {
+        Some(f) if !f.contains(['/', '\\']) && f.ends_with(".mp4") => root.join(f),
+        _ => root,
+    };
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener).arg(&target).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 // ---------- updates ----------
 const GITHUB_REPO: &str = "kentr9593-hue/devtime";
 
@@ -725,6 +855,15 @@ pub fn run() {
             host_start,
             check_update,
             folder_info,
+            timelapse_status,
+            timelapse_capture,
+            timelapse_days,
+            timelapse_make_video,
+            timelapse_delete,
+            timelapse_open,
+            board_find,
+            board_read,
+            board_write,
             git_branch,
             run_update,
             backups_list,

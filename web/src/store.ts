@@ -36,6 +36,8 @@ export interface Task {
   total_ms: number;
   /** Estimate in minutes, 0 = none */
   estimate_min: number;
+  /** Short number per project (#12), for commit messages. */
+  num: number;
 }
 
 type Op = { kind: 'upsert'; id: string; body: Session } | { kind: 'delete'; id: string };

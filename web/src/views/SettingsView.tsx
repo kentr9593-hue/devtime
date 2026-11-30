@@ -1,9 +1,11 @@
 import { AppWindow, ExternalLink, FolderGit2, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
-import { autostartGet, autostartSet, backupNow, backupRestore, backupsList, backupsOpenFolder, folderInfo, hostStart, hostStatus, isDesktop, openUrl, platformInfo, uninstallApp, uninstallPreview, type BackupInfo, type FolderInfo, type HostStatus, type PlatformInfo, type UninstallPreview } from '../platform';
+import { autostartGet, autostartSet, backupNow, boardFind, backupRestore, backupsList, backupsOpenFolder, folderInfo, hostStart, hostStatus, isDesktop, openUrl, platformInfo, timelapseDays, timelapseDelete, timelapseMakeVideo, timelapseOpen, timelapseStatus, uninstallApp, uninstallPreview, type BackupInfo, type FolderInfo, type HostStatus, type PlatformInfo, type TimelapseDay, type TimelapseStatus, type UninstallPreview } from '../platform';
 import { hotkeyLabel, hotkeyStatus } from '../desktop';
 import { InstallHelp } from '../installs';
+import { syncBoard, useBoardSync } from '../board';
+import { useTimelapse } from '../timelapse';
 import { checkNow, installUpdate, useUpdates } from '../updates';
 import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
 import { currentProjectId, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
@@ -162,6 +164,7 @@ function Tracking() {
         {!isDesktop && <p className="desc">Reminders only work in the desktop app.</p>}
         {info && missing.includes('notifications') && (s.remindTimerOff || s.breakReminder) && <InstallHelp id="notifications" info={info} onRecheck={recheck} />}
       </Panel>
+      {isDesktop && info && <TimelapsePanel info={info} />}
       <Panel title="Detection status">
         {!isDesktop ? (
           <p className="desc">You're using the browser version, which can't see keyboard/mouse activity. Auto tracking needs the desktop app.</p>
@@ -171,7 +174,7 @@ function Tracking() {
               <b className={tr.idleSec === null ? 'dim' : 'ok'}>{tr.idleSec === null ? (s.mode === 'manual' ? 'off' : 'not available') : `idle ${Math.round(tr.idleSec)}s`}</b>
             </Row>
             <Row k="Focused app" sub={info?.focus_method ?? 'checking…'}>
-              <b className={tr.app ? 'ok' : 'dim'}>{s.mode !== 'focus' && !s.autoCategory ? 'only checked in Focus mode or with Switch category by app' : (tr.app ?? 'unknown')}</b>
+              <b className={tr.app ? 'ok' : 'dim'}>{s.mode !== 'focus' && !s.autoCategory && !s.autoProject && !s.autoWorkedOn ? 'only checked when an option above uses it' : (tr.app ?? 'unknown')}</b>
             </Row>
             {info && s.mode !== 'manual' && missing.includes('xprintidle') && <InstallHelp id="xprintidle" info={info} onRecheck={recheck} />}
             {info && (s.mode === 'focus' || s.autoCategory) && missing.includes('xdotool') && <InstallHelp id="xdotool" info={info} onRecheck={recheck} />}
@@ -306,6 +309,9 @@ function ProjectFolders() {
         Tell Devtime where each project lives on this computer. The folder is used for <b>Task from git branch</b>, and its name (plus any extra words) for <b>Switch project by window</b>. These
         settings are only for this computer.
       </p>
+      <Row k="Sync with task board" sub="Keeps an Obsidian Kanban board (like GDD/09 Tasks/Board.md) and Devtime’s tasks in step: new cards become tasks, moving a card moves the task, and finishing a task moves its card to Done. Set the board file per project below.">
+        <OnOff value={s.boardSync} onChange={(boardSync) => setSettings({ boardSync })} />
+      </Row>
       {st.projects.length === 0 && <p className="dim">No projects yet.</p>}
       {st.projects.map((p) => (
         <ProjectFolderRow key={p.id} id={p.id} name={p.name} current={p.id === cur} folder={s.projectFolders[p.id] ?? ''} words={s.projectWords[p.id] ?? ''} branch={p.id === cur ? tr.branch : null} matchWords={projectWords(p)} />
@@ -348,10 +354,141 @@ function ProjectFolderRow(props: { id: string; name: string; current: boolean; f
       <label className="dim small">Folder</label>
       <input className="field" value={folder} placeholder={`~/${props.name.replace(/\s+/g, '-')}`} onChange={(e) => setFolder(e.target.value)} onBlur={save} />
       <span className={`small ${status.cls}`}>{status.text}</span>
+      <BoardPicker id={props.id} folder={folder} current={props.current} />
       <label className="dim small">Extra window words (optional, comma-separated)</label>
       <input className="field" value={words} placeholder="e.g. AsteroidMiner, AM" onChange={(e) => setWords(e.target.value)} onBlur={save} />
       <span className="dim small">Windows match when their title contains: {props.matchWords.length ? props.matchWords.join(', ') : '—'} (spaces, dashes and capitals ignored)</span>
     </div>
+  );
+}
+
+function BoardPicker({ id, folder, current }: { id: string; folder: string; current: boolean }) {
+  const s = useSettings();
+  const sync = useBoardSync();
+  const [rel, setRel] = useState(s.projectBoards[id] ?? '');
+  const [found, setFound] = useState<string[] | null>(null);
+  const save = (v: string) => {
+    setRel(v);
+    setSettings({ projectBoards: { ...s.projectBoards, [id]: v.trim() } });
+  };
+  const status = !rel.trim()
+    ? null
+    : !current
+      ? { cls: 'dim', text: 'Syncs while this is the current project.' }
+      : sync.error
+        ? { cls: 'err', text: sync.error }
+        : sync.lastSync
+          ? { cls: 'ok', text: `${sync.cards} cards · synced ${new Date(sync.lastSync).toLocaleTimeString()}${sync.lastChange ? ` · last change: ${sync.lastChange}` : ''}` }
+          : { cls: 'dim', text: 'Waiting for the first sync…' };
+  return (
+    <>
+      <label className="dim small">Task board file (inside the folder, optional)</label>
+      <div className="row">
+        <input className="field" style={{ flex: 1 }} value={rel} placeholder="Docs/GDD/09 Tasks/Board.md" onChange={(e) => setRel(e.target.value)} onBlur={() => save(rel)} />
+        <button className="btn" disabled={!folder.trim()} onClick={() => void boardFind(folder).then(setFound)}>
+          Find
+        </button>
+        {current && rel.trim() && (
+          <button className="btn" onClick={() => void syncBoard(true)}>
+            Sync now
+          </button>
+        )}
+      </div>
+      {found && (
+        <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          {found.length === 0 ? (
+            <span className="dim small">No Kanban boards found in that folder.</span>
+          ) : (
+            found.map((f) => (
+              <button
+                key={f}
+                className="btn"
+                onClick={() => {
+                  save(f);
+                  setFound(null);
+                }}
+              >
+                {f}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+      {status && <span className={`small ${status.cls}`}>{status.text}</span>}
+    </>
+  );
+}
+
+function TimelapsePanel({ info }: { info: PlatformInfo }) {
+  const s = useSettings();
+  const tl = useTimelapse();
+  const [status, setStatus] = useState<TimelapseStatus | null>(null);
+  const [days, setDays] = useState<TimelapseDay[]>([]);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = () => {
+    void timelapseStatus().then(setStatus).catch(() => {});
+    void timelapseDays().then(setDays).catch(() => {});
+  };
+  useEffect(load, [tl.frames]);
+  const video = async (day: string) => {
+    setBusy(day);
+    setMsg(null);
+    try {
+      await timelapseMakeVideo(day);
+      setMsg({ ok: true, text: `Video saved: ${day}.mp4` });
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+    }
+    setBusy('');
+    load();
+  };
+  return (
+    <Panel title="Timelapse" right={<OnOff value={s.timelapse} onChange={(timelapse) => setSettings({ timelapse })} />}>
+      <p className="desc">
+        Takes a screenshot every so often while the timer runs and a work app from Focus apps is in front, never while you’re in a browser or away. Each day becomes a short video. Everything stays in
+        a folder on this computer. While it’s taking screenshots, the bottom bar shows <span className="tl-rec">● Timelapse</span>.
+      </p>
+      {status?.missing === 'unsupported' && <p className="err">Timelapse doesn’t work on this desktop yet (it supports Hyprland, Sway, X11, Mac and Windows).</p>}
+      {status?.missing && status.missing !== 'unsupported' && <InstallHelp id={status.missing} info={info} onRecheck={load} />}
+      {info.os === 'macos' && s.timelapse && <p className="desc">Mac: the first screenshot asks for <b>Screen Recording</b> permission for Devtime (System Settings → Privacy &amp; Security). Allow it, or the screenshots only show your wallpaper.</p>}
+      <Row k="Every" sub="How often to take a screenshot while you work. 60 seconds makes 1 hour of work into a 6-second video.">
+        <NumField value={s.timelapseSeconds} min={10} max={600} step={5} unit="sec" onChange={(timelapseSeconds) => setSettings({ timelapseSeconds })} />
+      </Row>
+      {tl.error && <p className="err">Last screenshot failed: {tl.error}</p>}
+      {status && !status.ffmpeg && days.length > 0 && <InstallHelp id="ffmpeg" info={info} onRecheck={load} />}
+      {msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}
+      {days.length > 0 && (
+        <div className="list" style={{ marginTop: 8 }}>
+          {days.map((d) => (
+            <div className="item" key={d.day}>
+              <div style={{ flex: 1 }}>
+                <div>{new Date(`${d.day}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                <div className="dim small">
+                  {d.frames} screenshots · {(d.bytes / 1048576).toFixed(1)} MB{d.video ? ' · video made' : ''}
+                </div>
+              </div>
+              {d.video && (
+                <button className="btn" onClick={() => void timelapseOpen(`${d.day}.mp4`)}>
+                  Play
+                </button>
+              )}
+              <button className="btn" disabled={!!busy || !status?.ffmpeg || d.frames < 2} onClick={() => void video(d.day)}>
+                {busy === d.day ? 'Making…' : d.video ? 'Remake video' : 'Make video'}
+              </button>
+              <button className="iconbtn small" aria-label="Delete" title="Delete this day’s screenshots and video" onClick={() => void timelapseDelete(d.day).then(load)}>
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn" onClick={() => void timelapseOpen()}>
+          Open folder
+        </button>
+      </div>
+    </Panel>
   );
 }
 

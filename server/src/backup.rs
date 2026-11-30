@@ -191,6 +191,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn task_numbers_backfill_and_continue() {
+        let d = std::env::temp_dir().join(format!("devtime-num-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let db = d.join("devtime.db");
+        let c = crate::open_db(&db).unwrap();
+        c.execute_batch("INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
+            INSERT INTO projects(id,name,owner_id,created) VALUES('p','P','u',0),('q','Q','u',0);
+            INSERT INTO tasks(id,project_id,title,created_by,created,updated) VALUES('b','p','second','u',2,2),('a','p','first','u',1,1),('c','q','other','u',5,5);").unwrap();
+        drop(c);
+        let c = crate::open_db(&db).unwrap(); // reopening numbers them
+        let n = |id: &str| c.query_row("SELECT num FROM tasks WHERE id=?1", [id], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((n("a"), n("b"), n("c")), (1, 2, 1));
+        assert_eq!(crate::next_task_num(&c, "p").unwrap(), 3);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn stamps() {
         assert_eq!(stamp(UNIX_EPOCH), "1970-01-01_0000Z");
         assert_eq!(stamp(UNIX_EPOCH + Duration::from_secs(1_796_011_920)), "2026-11-30_0412Z");

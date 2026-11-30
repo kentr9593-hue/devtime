@@ -43,7 +43,10 @@ function pushTray() {
     tasks: st.tasks
       .filter((t) => t.status !== 'done' || t.id === taskId)
       .slice(0, 30)
-      .map((t) => ({ id: t.id, label: t.title.length > 50 ? `${t.title.slice(0, 49)}…` : t.title })),
+      .map((t) => {
+        const label = `${t.num ? `#${t.num} ` : ''}${t.title}`;
+        return { id: t.id, label: label.length > 54 ? `${label.slice(0, 53)}…` : label };
+      }),
     mode: s.mode,
     idle_minutes: s.idleMinutes,
     auto_category: s.autoCategory,

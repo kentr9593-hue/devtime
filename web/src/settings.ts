@@ -32,6 +32,13 @@ export interface Settings {
   projectFolders: Record<string, string>;
   /** Per project (by id): extra words that identify its windows, comma-separated. */
   projectWords: Record<string, string>;
+  /** Per project (by id): the Obsidian task board file, relative to the project folder. */
+  projectBoards: Record<string, string>;
+  /** Keep the task board and Devtime's tasks in sync. */
+  boardSync: boolean;
+  /** Take a screenshot every few seconds while tracking (work apps only), for a timelapse video. */
+  timelapse: boolean;
+  timelapseSeconds: number;
   minSessionSeconds: number;
   theme: 'dark' | 'light';
   accent: string;
@@ -93,6 +100,10 @@ const defaults: Settings = {
   autoWorkedOn: true,
   projectFolders: {},
   projectWords: {},
+  projectBoards: {},
+  boardSync: true,
+  timelapse: false,
+  timelapseSeconds: 60,
   minSessionSeconds: 30,
   theme: 'dark',
   accent: '#19c233',

@@ -331,14 +331,15 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 - **Start/stop hotkey:** `Cmd + Option + Shift + T` (Mac) or `Ctrl + Alt + Shift + T` (Windows, Linux X11). You can change it in **Settings → Tracking → Desktop**. On Hyprland and other Wayland desktops, see [Hyprland setup](#11-hyprland-setup).
 - **Open at login:** **Settings → Tracking → Desktop**. Devtime starts hidden in the menu bar. (Hyprland: see [Hyprland setup](#11-hyprland-setup).)
 - **Reminders:** a notification if you've been working in Unity/Aseprite/etc. for 5 minutes without the timer running, and a break nudge after 90 minutes straight. You can change both or turn them off in **Settings → Tracking → Reminders**.
-- **Tasks** (checklist icon): to do / in progress / done, with time per task and optional estimates (click the time on a card to set one, like `4h` or `90m`). Typing `~3h` at the end of a new task sets its estimate. **Import list** adds many tasks at once; see the next section.
-- **Devlog** (clock icon): every session with notes, commits and the files you had open. **CSV** exports it. Switch to **Timeline** to see each day as a bar per person. On your own row you can:
+- **Tasks** (checklist icon): to do / in progress / done, each with a number like **#12**, with time per task and optional estimates (click the time on a card to set one, like `4h` or `90m`). Typing `~3h` at the end of a new task sets its estimate. **Import list** adds many tasks at once; see the next section.
+- **Devlog** (clock icon): every session with notes, commits and the files you had open. **CSV** exports it. **Weekly** writes up the week (hours, finished tasks, what got built, files you worked in) as Markdown you can copy or save. With an Anthropic key set, **Rewrite with AI** turns it into a friendlier devlog post. Switch to **Timeline** to see each day as a bar per person. On your own row you can:
   - drag the edge of a block to fix when it started or ended (for example, if you forgot to stop the timer)
   - click a block to edit it
   - drag across empty space to add time you forgot to track
 - **Stats** (chart icon): hours per day by category, code vs art split, streak, weekly goal, activity calendar, top tasks, team totals.
 - **Team & projects** (people icon): who's working right now, project members, and multiple projects.
 - **Settings → Appearance:** dark/light, accent color, timer font, size.
+- **Timelapse** (Settings → Tracking, off by default): a screenshot every 60 seconds (you choose) while the timer runs and a work app is in front, never in a browser or while you're away. Each day becomes a short video with **Make video**. The bottom bar shows **● Timelapse** while it's taking screenshots, and everything stays on your computer. It needs `grim` (Hyprland/Sway) or `scrot` (X11) for screenshots and `ffmpeg` for videos; Devtime shows the install command if one is missing. On a Mac, allow Screen Recording for Devtime when asked.
 - **Backups (host only):** the host saves a copy of everyone's data once a day and keeps the last 7. They're in a `backups` folder next to `devtime.db`. **Settings → Server → Backups** has **Back up now**, **Open folder**, and **Restore** for each copy. Before restoring, Devtime saves a copy of the current data, so you can undo a restore by restoring that copy. Everyone's Devtime picks up the restored data within a few seconds.
 
 ---
@@ -384,6 +385,21 @@ Devtime can fill in each session's devlog entry from what you actually committed
    - **AI summary:** Claude writes a short entry from your commits and note, following instructions you write for the project. This needs an API key from https://console.anthropic.com (pay-as-you-go; a fraction of a cent per summary).
 
 You can also open any session (pencil icon) and click **Commit list** or **AI summary** to do it right away.
+
+**Linking commits to tasks:** put a task's number in a commit message.
+- `Add laser beam VFX #12` moves task #12 to **In progress** if it was still To do.
+- `Fixes #12: laser overheats` marks it **Done**. `fix`, `fixed`, `closes`, `resolves`, `finished` and `done` work too.
+- Write the word before each number: `fixes #3, fixes #4`.
+
+This happens when the commits are picked up for the devlog (about 15 minutes after a session), so auto notes need to be on. The devlog shows task names next to the numbers. If your repo uses GitHub Issues, note that GitHub also links `#12` to issue 12.
+
+**Task board in Obsidian:** in **Settings → Projects**, set the project's folder, then click **Find** next to **Task board file** and pick your Kanban board (for example `Docs/GDD/09 Tasks/Board.md`). Devtime then keeps them in step every 20 seconds:
+- New cards become tasks. `#art` on a card sets the category and `~2h` sets an estimate.
+- Moving a card between **Backlog / Doing / Done** moves the task.
+- Finishing or starting a task in Devtime moves its card on the board.
+- A task you delete in Devtime isn't added back from the board.
+
+It only writes to the board file, never to anything else, and it waits if you're editing the board in Obsidian at that moment.
 
 ---
 

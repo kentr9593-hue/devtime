@@ -67,6 +67,32 @@ function helper(id: string, info: PlatformInfo): Helper | null {
               fedora: 'sudo dnf install -y mako',
             },
       };
+    case 'grim':
+      return {
+        name: 'grim',
+        what: 'A small open-source screenshot tool for Wayland desktops like Hyprland and Sway. Devtime uses it to take the timelapse screenshots. It only runs while Timelapse is on and you are tracking.',
+        url: 'https://sr.ht/~emersion/grim/',
+        commands: { arch: 'sudo pacman -S --needed grim', debian: 'sudo apt-get install -y grim', fedora: 'sudo dnf install -y grim' },
+      };
+    case 'scrot':
+      return {
+        name: 'scrot',
+        what: 'A small open-source screenshot tool for X11 desktops. Devtime uses it to take the timelapse screenshots. It only runs while Timelapse is on and you are tracking.',
+        url: 'https://github.com/resurrecting-open-source-projects/scrot',
+        commands: { arch: 'sudo pacman -S --needed scrot', debian: 'sudo apt-get install -y scrot', fedora: 'sudo dnf install -y scrot' },
+      };
+    case 'ffmpeg':
+      return {
+        name: 'FFmpeg',
+        what: 'The standard free, open-source video tool. Devtime uses it to turn a day of timelapse screenshots into an .mp4 video. Your screenshots are kept even without it.',
+        url: 'https://ffmpeg.org/download.html',
+        commands: {
+          arch: 'sudo pacman -S --needed ffmpeg',
+          debian: 'sudo apt-get install -y ffmpeg',
+          fedora: 'sudo dnf install -y ffmpeg-free',
+          windows: 'winget install -e --id Gyan.FFmpeg',
+        },
+      };
     case 'tailscale':
       return {
         name: 'Tailscale',

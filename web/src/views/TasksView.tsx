@@ -71,7 +71,10 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
               {list.length === 0 && <Empty>Empty</Empty>}
               {list.map((t) => (
                 <div className="card" key={t.id}>
-                  <div className="t">{t.title}</div>
+                  <div className="t">
+                    {t.num > 0 && <span className="tasknum">#{t.num}</span>}
+                    {t.title}
+                  </div>
                   <div className="row between">
                     <div className="row">
                       <CatChip c={t.category} />

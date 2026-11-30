@@ -323,3 +323,6 @@ code.kbd { font-family: var(--mono); background: var(--bg-elevated); padding: 1p
 .tl-handle.right { right: -3px; border-radius: 0 6px 6px 0; }
 .tl-block:hover .tl-handle { background: rgba(255,255,255,.35); }
 .tl-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--bg-input); color: var(--text); border: 1px solid var(--border-subtle); padding: 2px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; z-index: 5; pointer-events: none; }
+.tasknum { color: var(--text-dim); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
+textarea.weekly { width: 100%; min-height: 360px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; resize: vertical; white-space: pre-wrap; }
+.tl-rec { color: var(--danger); font-weight: 600; font-size: 12px; }

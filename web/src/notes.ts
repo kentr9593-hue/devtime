@@ -2,7 +2,7 @@
 // either as a plain commit list or as a short AI summary that follows the project's instructions.
 import { httpRequest } from './platform';
 import { getSettings, setSettings } from './settings';
-import { currentProjectId, getState, putSession, type Project } from './store';
+import { currentProjectId, getState, mutate, putSession, type Project } from './store';
 import { loadRaw, MIN, save, type Session } from './util';
 
 export interface Commit {
@@ -74,11 +74,18 @@ export async function aiSummary(commits: Commit[], session: Session, project: Pr
   ]
     .filter(Boolean)
     .join('\n\n');
+  return askClaude(prompt, 400);
+}
+
+/** Send one prompt to Claude with the key from Settings → GitHub & notes and return the text answer. */
+export async function askClaude(prompt: string, maxTokens: number): Promise<string> {
+  const s = getSettings();
+  if (!s.anthropicKey) throw new Error('Add an Anthropic API key in Settings → GitHub & notes to use AI.');
   const r = await httpRequest(
     'POST',
     'https://api.anthropic.com/v1/messages',
     null,
-    { model: s.aiModel || 'claude-haiku-5-5', max_tokens: 400, messages: [{ role: 'user', content: prompt }] },
+    { model: s.aiModel || 'claude-haiku-5-5', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] },
     { 'x-api-key': s.anthropicKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
   );
   const data = (() => {
@@ -97,6 +104,37 @@ export async function aiSummary(commits: Commit[], session: Session, project: Pr
 }
 
 // ---------- window for a session ----------
+// ---------- #12 in commit messages ----------
+const CLOSE_WORDS = /^(?:fix|fixes|fixed|close|closes|closed|resolve|resolves|resolved|finish|finishes|finished|done)$/i;
+
+/** Task references in a commit message: "#12" (worked on) and "fixes #12" (finished). Also accepts T12. */
+export function taskRefs(message: string): { num: number; closes: boolean }[] {
+  const out = new Map<number, boolean>();
+  // GitHub's own "Merge pull request #9 from …" refers to the pull request, not a task.
+  message = message.replace(/^Merge pull request #\d+/i, '');
+  const re = /(?:\b([a-z]+):?\s+)?(?:#|\bT-?)(\d{1,5})\b/gi;
+  for (const m of message.matchAll(re)) {
+    const num = Number(m[2]);
+    const closes = !!m[1] && CLOSE_WORDS.test(m[1]);
+    out.set(num, (out.get(num) ?? false) || closes);
+  }
+  return [...out.entries()].map(([num, closes]) => ({ num, closes }));
+}
+
+/** "#12" moves task 12 from To do to Doing; "fixes #12" marks it Done. */
+export async function linkCommitsToTasks(commits: Commit[], projectId: string) {
+  const st = getState();
+  if (st.loadedProject !== projectId) return;
+  const want = new Map<number, boolean>();
+  for (const c of commits) for (const r of taskRefs(c.message)) want.set(r.num, (want.get(r.num) ?? false) || r.closes);
+  for (const [num, closes] of want) {
+    const task = st.tasks.find((t) => t.num === num);
+    if (!task) continue;
+    if (closes && task.status !== 'done') await mutate('PATCH', `/api/tasks/${task.id}`, { status: 'done' });
+    else if (!closes && task.status === 'todo') await mutate('PATCH', `/api/tasks/${task.id}`, { status: 'doing' });
+  }
+}
+
 /** Commits often land right after you stop, so the window runs a bit past the end (but not into your next session). */
 const AFTER = 30 * MIN;
 const BEFORE = 0;
@@ -114,6 +152,7 @@ export async function generateFor(session: Session, mode: 'commits' | 'ai' = get
   const [from, to] = windowFor(session, mine);
   const commits = await listCommits(project?.github_repo ?? '', from, to);
   if (commits.length === 0) return '';
+  await linkCommitsToTasks(commits, session.project_id).catch(() => {});
   let text = commitList(commits);
   if (mode === 'ai') text = await aiSummary(commits, session, project);
   putSession({ ...session, auto_note: text });
