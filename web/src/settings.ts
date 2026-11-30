@@ -1,3 +1,4 @@
+import { BURNOUT_DEFAULTS, type BurnoutLimits } from './burnout';
 import { useSyncExternalStore } from 'react';
 import { load, save, type Category } from './util';
 
@@ -73,6 +74,9 @@ export interface Settings {
   breakReminder: boolean;
   /** Team view: rank people by how much of their own weekly goal they've done. */
   showLeaderboard: boolean;
+  /** Private burnout warnings (notifications + a panel on Stats). */
+  burnout: boolean;
+  burnoutLimits: BurnoutLimits;
   breakMinutes: number;
   /** Instant replay: keep the last `clipSeconds` of the screen in memory; "Clip that" saves them. */
   clips: boolean;
@@ -160,6 +164,8 @@ const defaults: Settings = {
   remindTimerOffMinutes: 5,
   breakReminder: true,
   showLeaderboard: true,
+  burnout: true,
+  burnoutLimits: BURNOUT_DEFAULTS,
   breakMinutes: 90,
   clips: false,
   clipSeconds: 60,

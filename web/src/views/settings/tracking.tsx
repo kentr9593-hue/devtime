@@ -1,3 +1,4 @@
+import { BURNOUT_DEFAULTS, type BurnoutLimits, type BurnoutRule } from '../../burnout';
 // Settings → Tracking: auto tracking, idle, hotkeys, work apps and timelapse.
 import { Plus, RefreshCw, Timer, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -100,6 +101,7 @@ export function Tracking() {
         {!isDesktop && <p className="desc">Reminders only work in the desktop app.</p>}
         {info && missing.includes('notifications') && (s.remindTimerOff || s.breakReminder) && <InstallHelp id="notifications" info={info} onRecheck={recheck} />}
       </Panel>
+      <BurnoutPanel />
       <Panel title="Pomodoro" right={<OnOff value={s.pomodoro} onChange={(pomodoro) => setSettings({ pomodoro })} />}>
         <p className="desc">Work in focus blocks with short breaks in between. The Timer page and the tray show the countdown, and you get a notification when it’s time for a break and when it’s over.</p>
         <Row k="Focus block">
@@ -318,6 +320,40 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
           Open folder
         </button>
       </div>
+    </Panel>
+  );
+}
+
+/** Private warnings when work patterns look unhealthy. */
+function BurnoutPanel() {
+  const s = useSettings();
+  const lim = { ...BURNOUT_DEFAULTS, ...s.burnoutLimits };
+  const set = (patch: Partial<BurnoutLimits>) => setSettings({ burnoutLimits: { ...lim, ...patch } });
+  const toggle = (r: BurnoutRule, on: boolean) => set({ off: on ? lim.off.filter((x) => x !== r) : [...lim.off, r] });
+  const sw = (r: BurnoutRule) => <OnOff value={!lim.off.includes(r)} onChange={(on) => toggle(r, on)} />;
+  return (
+    <Panel title="Burnout warnings" right={<OnOff value={s.burnout} onChange={(burnout) => setSettings({ burnout })} />}>
+      <p className="desc">A gentle notification (and a note on Stats) when your work pattern looks rough. Only you ever see these; nothing is sent to anyone.</p>
+      {s.burnout && (
+        <>
+          <Row k="Long day" sub="More than this tracked in one day.">
+            <NumField value={lim.longDayH} min={4} max={20} unit="h" onChange={(longDayH) => set({ longDayH })} />
+            {sw('longDay')}
+          </Row>
+          <Row k="No day off" sub="This many days in a row with 30 minutes or more.">
+            <NumField value={lim.noDayOffDays} min={3} max={30} unit="days" onChange={(noDayOffDays) => set({ noDayOffDays })} />
+            {sw('noDayOff')}
+          </Row>
+          <Row k="Late nights" sub="Tracking between midnight and 5 am on this many of the last 7 days.">
+            <NumField value={lim.lateNightDays} min={1} max={7} unit="days" onChange={(lateNightDays) => set({ lateNightDays })} />
+            {sw('lateNights')}
+          </Row>
+          <Row k="Heavy week" sub={`This week above this much of your usual (your average over the last 4 weeks), and over ${lim.heavyWeekMinH}h.`}>
+            <NumField value={lim.heavyWeekPct} min={110} max={400} step={10} unit="%" onChange={(heavyWeekPct) => set({ heavyWeekPct })} />
+            {sw('heavyWeek')}
+          </Row>
+        </>
+      )}
     </Panel>
   );
 }

@@ -30,11 +30,14 @@ vi.mock('../../store', () => ({
   optionalApi: vi.fn(async () => []),
 }));
 vi.mock('../../platform', () => ({ notify: vi.fn(), isDesktop: false }));
+const settings = { burnout: true, burnoutLimits: {} };
+vi.mock('../../settings', () => ({ getSettings: () => settings, useSettings: () => settings }));
 
 const store = await import('../../store');
 const { loadGoals } = await import('../../goals');
 const { GoalsPanel } = await import('./GoalsPanel');
 const { BestsPanel } = await import('./BestsPanel');
+const { TakeCarePanel } = await import('./TakeCarePanel');
 
 describe('Stats panels render', () => {
   it('goals panel shows the weekly goal progress', () => {
@@ -55,5 +58,13 @@ describe('Stats panels render', () => {
     const html = renderToStaticMarkup(<GoalsPanel now={now} />);
     expect(html).toContain('10h a week');
     expect(html).not.toContain('Add goal');
+  });
+  it('take care panel shows a long day, and nothing when switched off', () => {
+    state.sessions.push(sess(30, 6, 18));
+    expect(renderToStaticMarkup(<TakeCarePanel now={now} />)).toContain('tracked 16h today');
+    settings.burnout = false;
+    expect(renderToStaticMarkup(<TakeCarePanel now={now} />)).toBe('');
+    settings.burnout = true;
+    state.sessions.pop();
   });
 });

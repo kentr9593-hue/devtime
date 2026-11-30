@@ -12,6 +12,7 @@ import { forecast, forecastText } from '../forecast';
 import { streaks } from '../insights';
 import { BestsPanel } from './stats/BestsPanel';
 import { GoalsPanel } from './stats/GoalsPanel';
+import { TakeCarePanel } from './stats/TakeCarePanel';
 
 type Range = 'week' | 'last7' | '30' | '90';
 
@@ -75,6 +76,8 @@ export function StatsView() {
         />
         <Seg value={who} onChange={setWho} options={[{ v: 'me', label: 'Me' }, { v: 'all', label: 'Everyone' }, ...st.members.filter((m) => m.id !== meId).map((m) => ({ v: m.id, label: m.display_name }))]} />
       </div>
+
+      <TakeCarePanel now={now} />
 
       <div className="kpis">
         <Kpi v={`${hours(total)}h`} l="Total" />
