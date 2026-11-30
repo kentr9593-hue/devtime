@@ -52,6 +52,8 @@ export interface State {
   lastSync: number;
   pending: number;
   loaded: boolean;
+  /** Which project the members/tasks/sessions above belong to. */
+  loadedProject: string | null;
   error: string | null;
 }
 
@@ -76,6 +78,7 @@ let state: State = {
   lastSync: 0,
   pending: outbox.length,
   loaded: false,
+  loadedProject: null,
   error: null,
 };
 const listeners = new Set<() => void>();
@@ -149,7 +152,7 @@ export async function login(username: string, password: string, register: boolea
 
 function logoutLocal() {
   save(AUTH_KEY, { token: null, user: null });
-  set({ token: null, user: null, projects: [], members: [], tasks: [], sessions: [], live: [], loaded: false });
+  set({ token: null, user: null, projects: [], members: [], tasks: [], sessions: [], live: [], loaded: false, loadedProject: null });
 }
 export async function logout() {
   await api('POST', '/api/logout').catch(() => {});
@@ -205,7 +208,7 @@ export async function refresh(force = false) {
         api<Session[]>('GET', `/api/projects/${pid}/live`),
       ]);
       serverSessions = sessions;
-      set({ members, tasks, live, sessions: mergeSessions() });
+      set({ members, tasks, live, sessions: mergeSessions(), loadedProject: pid });
     }
     lastRev = (await api<{ rev: number }>('GET', '/api/rev')).rev;
     set({ online: true, loaded: true, lastSync: Date.now(), error: null });

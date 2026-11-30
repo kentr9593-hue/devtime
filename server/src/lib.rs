@@ -106,6 +106,7 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "projects", "ai_instructions", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "sessions", "auto_note", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "tasks", "estimate_min", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column(&c, "sessions", "worked_on", "TEXT NOT NULL DEFAULT ''")?;
     Ok(c)
 }
 
@@ -594,13 +595,13 @@ async fn delete_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pa
 }
 
 // ---------- sessions ----------
-const SESSION_COLS: &str = "s.id, s.project_id, s.user_id, u.display_name, s.task_id, s.category, s.start, s.end, s.last_seen, s.note, s.idle_trimmed, s.source, s.auto_note";
+const SESSION_COLS: &str = "s.id, s.project_id, s.user_id, u.display_name, s.task_id, s.category, s.start, s.end, s.last_seen, s.note, s.idle_trimmed, s.source, s.auto_note, s.worked_on";
 fn session_row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     Ok(json!({"id": r.get::<_, String>(0)?, "project_id": r.get::<_, String>(1)?, "user_id": r.get::<_, String>(2)?,
         "user_name": r.get::<_, String>(3)?, "task_id": r.get::<_, Option<String>>(4)?, "category": r.get::<_, String>(5)?,
         "start": r.get::<_, i64>(6)?, "end": r.get::<_, Option<i64>>(7)?, "last_seen": r.get::<_, i64>(8)?,
         "note": r.get::<_, String>(9)?, "idle_trimmed": r.get::<_, i64>(10)?, "source": r.get::<_, String>(11)?,
-        "auto_note": r.get::<_, String>(12)?}))
+        "auto_note": r.get::<_, String>(12)?, "worked_on": r.get::<_, String>(13)?}))
 }
 
 #[derive(Deserialize)]
@@ -650,6 +651,8 @@ struct SessionBody {
     source: Option<String>,
     /// Generated from commits / AI. Omitted = keep what's stored.
     auto_note: Option<String>,
+    /// Scenes and files seen in work-app window titles, one per line. Omitted = keep what's stored.
+    worked_on: Option<String>,
 }
 
 /// Create-or-update by client-generated id. Idempotent, so offline clients can safely replay.
@@ -682,15 +685,16 @@ async fn upsert_session(State(s): State<AppState>, headers: HeaderMap, Json(b): 
     let last_seen = b.end.unwrap_or(now);
     let note: String = b.note.unwrap_or_default().chars().take(4000).collect();
     let auto_note: Option<String> = b.auto_note.map(|a| a.chars().take(8000).collect());
+    let worked_on: Option<String> = b.worked_on.map(|a| a.chars().take(4000).collect());
     let source = b.source.unwrap_or_else(|| "manual".into());
     db.execute(
-        "INSERT INTO sessions(id, project_id, user_id, task_id, category, start, end, last_seen, note, idle_trimmed, source, updated, auto_note)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,COALESCE(?13,''))
+        "INSERT INTO sessions(id, project_id, user_id, task_id, category, start, end, last_seen, note, idle_trimmed, source, updated, auto_note, worked_on)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,COALESCE(?13,''),COALESCE(?14,''))
          ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id, task_id=excluded.task_id, category=excluded.category,
            start=excluded.start, end=excluded.end, last_seen=excluded.last_seen, note=excluded.note,
            idle_trimmed=excluded.idle_trimmed, source=excluded.source, updated=excluded.updated,
-           auto_note=COALESCE(?13, sessions.auto_note)",
-        params![b.id, b.project_id, u.id, task_id, cat, b.start, b.end, last_seen, note, b.idle_trimmed.unwrap_or(0), source, now, auto_note],
+           auto_note=COALESCE(?13, sessions.auto_note), worked_on=COALESCE(?14, sessions.worked_on)",
+        params![b.id, b.project_id, u.id, task_id, cat, b.start, b.end, last_seen, note, b.idle_trimmed.unwrap_or(0), source, now, auto_note, worked_on],
     )?;
     bump(&s);
     let sql = format!("SELECT {SESSION_COLS} FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=?1");

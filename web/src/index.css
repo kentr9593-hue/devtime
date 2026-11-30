@@ -296,3 +296,30 @@ code.kbd { font-family: var(--mono); background: var(--bg-elevated); padding: 1p
 .update-pill { background: var(--accent-fill); color: #fff; border: 0; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .update-pill:hover { filter: brightness(1.1); }
 .update-pill:disabled { opacity: .8; cursor: default; }
+.workedon { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--text-muted); margin-top: 4px; user-select: text; }
+.workedon svg { flex: none; margin-top: 2px; }
+.projfolder { display: flex; flex-direction: column; gap: 5px; padding: 12px 0; border-top: 1px solid var(--border-subtle); }
+.projfolder:first-of-type { border-top: 0; }
+.projfolder label { margin-top: 4px; }
+
+/* Day timeline (Devlog → Timeline) */
+.tl-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.tl-grid { display: grid; grid-template-columns: 110px 1fr; row-gap: 8px; margin-top: 8px; }
+.tl-hours { grid-column: 2; position: relative; height: 18px; font-size: 11.5px; color: var(--text-dim); }
+.tl-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.tl-row { display: contents; }
+.tl-name { display: flex; flex-direction: column; justify-content: center; font-weight: 600; font-size: 13px; padding-right: 8px; }
+.tl-lane { position: relative; height: 40px; background: var(--bg-elevated); border-radius: var(--radius-md); touch-action: none; user-select: none; overflow: visible; }
+.tl-lane.mine { cursor: crosshair; }
+.tl-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-subtle); }
+.tl-now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--danger); border-radius: 1px; z-index: 3; }
+.tl-block { position: absolute; top: 5px; bottom: 5px; border-radius: 6px; color: #fff; font-size: 11.5px; font-weight: 600; display: flex; align-items: center; overflow: visible; cursor: pointer; z-index: 1; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.tl-block.running { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.14) 0 6px, transparent 6px 12px); }
+.tl-block.dragging { outline: 2px solid var(--text); z-index: 2; }
+.tl-block.new { background: var(--accent-soft); border: 1px dashed var(--accent); pointer-events: none; }
+.tl-label { padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.tl-handle { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.tl-handle.left { left: -3px; border-radius: 6px 0 0 6px; }
+.tl-handle.right { right: -3px; border-radius: 0 6px 6px 0; }
+.tl-block:hover .tl-handle { background: rgba(255,255,255,.35); }
+.tl-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--bg-input); color: var(--text); border: 1px solid var(--border-subtle); padding: 2px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; z-index: 5; pointer-events: none; }

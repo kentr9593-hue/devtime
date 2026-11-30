@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "devtime"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "devtime-server",
  "if-addrs",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "devtime-server"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "argon2",
  "axum",

@@ -20,8 +20,18 @@ export interface Settings {
   focusRules: FocusRule[];
   /** Off/Idle mode: while the timer runs, switch the category to match the app in front (uses focusRules). */
   autoCategory: boolean;
-  /** How long a work app has to stay in front before the category switches to it. */
+  /** How long a work app has to stay in front before the category (or project) switches to it. */
   autoCategorySeconds: number;
+  /** Switch the current project when a work app's window title names another project. */
+  autoProject: boolean;
+  /** Pick the task whose name matches the git branch checked out in the project's folder. */
+  autoTask: boolean;
+  /** Note which scenes and files were open (from work-app window titles) on each session. */
+  autoWorkedOn: boolean;
+  /** Per project (by id), on this computer: the project's folder, e.g. ~/Asteroid-Miner. */
+  projectFolders: Record<string, string>;
+  /** Per project (by id): extra words that identify its windows, comma-separated. */
+  projectWords: Record<string, string>;
   minSessionSeconds: number;
   theme: 'dark' | 'light';
   accent: string;
@@ -78,6 +88,11 @@ const defaults: Settings = {
   focusRules: DEFAULT_RULES,
   autoCategory: false,
   autoCategorySeconds: 30,
+  autoProject: false,
+  autoTask: true,
+  autoWorkedOn: true,
+  projectFolders: {},
+  projectWords: {},
   minSessionSeconds: 30,
   theme: 'dark',
   accent: '#19c233',

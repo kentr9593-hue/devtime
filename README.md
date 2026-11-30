@@ -318,6 +318,13 @@ On Mac, the running time also shows next to the icon (`0:42:13 Code`). Closing t
 - If you pick a category yourself, it stays until you move to a different kind of app.
 - Starting the timer while you're in a listed app starts it in that app's category.
 
+**More automatic options** (Settings → Tracking, desktop app):
+- **Switch project by window:** when a work app's window title names one of your projects, Devtime switches to it. For example, VS Code showing `MiningLaser.cs - Asteroid-Miner` switches to Asteroid Miner. It matches the project's name, its folder's name, and any extra words you add, ignoring spaces, dashes and capitals. A running session is split so each part counts for the right project. It uses the same **Switch after** delay. Browser tabs never count.
+- **Task from git branch:** when you check out a branch like `feature/mining-laser` or `12-mining-laser`, the task "Mining laser" is picked. Branches like `main` leave your task alone, and picking a task yourself sticks until you switch branches.
+- **Note open scenes and files:** each session in the Devlog lists the scenes and files you had open in work apps, like `SampleScene (scene), MiningLaser.cs, ship.aseprite`. They come from window titles only, and the AI summary uses them too.
+
+Both need to know where each project lives: **Settings → Projects** has a folder box per project (for example `~/Asteroid-Miner`). It shows whether the folder was found and which branch is checked out, plus an optional box for extra window words. These settings are per computer.
+
 If the computer goes to sleep or Devtime is closed while tracking, the session ends at the last moment Devtime saw you.
 
 ### More features
@@ -325,7 +332,10 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 - **Open at login:** **Settings → Tracking → Desktop**. Devtime starts hidden in the menu bar. (Hyprland: see [Hyprland setup](#11-hyprland-setup).)
 - **Reminders:** a notification if you've been working in Unity/Aseprite/etc. for 5 minutes without the timer running, and a break nudge after 90 minutes straight. You can change both or turn them off in **Settings → Tracking → Reminders**.
 - **Tasks** (checklist icon): to do / in progress / done, with time per task and optional estimates (click the time on a card to set one, like `4h` or `90m`). Typing `~3h` at the end of a new task sets its estimate. **Import list** adds many tasks at once; see the next section.
-- **Devlog** (clock icon): every session with notes and commits. **CSV** exports it.
+- **Devlog** (clock icon): every session with notes, commits and the files you had open. **CSV** exports it. Switch to **Timeline** to see each day as a bar per person. On your own row you can:
+  - drag the edge of a block to fix when it started or ended (for example, if you forgot to stop the timer)
+  - click a block to edit it
+  - drag across empty space to add time you forgot to track
 - **Stats** (chart icon): hours per day by category, code vs art split, streak, weekly goal, activity calendar, top tasks, team totals.
 - **Team & projects** (people icon): who's working right now, project members, and multiple projects.
 - **Settings → Appearance:** dark/light, accent color, timer font, size.

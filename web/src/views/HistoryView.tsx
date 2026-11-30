@@ -1,4 +1,4 @@
-import { Download, GitCommitHorizontal, History, Pencil } from 'lucide-react';
+import { Download, FileCode2, GitCommitHorizontal, History, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { CatChip, Empty, Panel, Seg } from '../ui';
@@ -6,12 +6,14 @@ import { catInfo, dayLabel, dur, sessionMs, startOfDay, timeOfDay, type Session 
 
 const catLabel = (c: string) => catInfo(c).label;
 import { SessionEditor } from './SessionEditor';
+import { Timeline } from './Timeline';
 
 export function HistoryView() {
   const st = useStore();
   const [who, setWho] = useState<string>('all');
   const [editing, setEditing] = useState<Session | null>(null);
   const [limitDays, setLimitDays] = useState(14);
+  const [view, setView] = useState<'list' | 'timeline'>('list');
 
   const filtered = useMemo(() => st.sessions.filter((s) => who === 'all' || s.user_id === who), [st.sessions, who]);
   const days = useMemo(() => {
@@ -26,11 +28,11 @@ export function HistoryView() {
 
   const exportCsv = () => {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const lines = ['date,start,end,minutes,person,category,task,note,commits'];
+    const lines = ['date,start,end,minutes,person,category,task,note,commits,worked_on'];
     for (const s of filtered) {
       const d = new Date(s.start);
       lines.push(
-        [d.toLocaleDateString('en-CA'), timeOfDay(s.start), s.end ? timeOfDay(s.end) : '', Math.round(sessionMs(s) / 60000), esc(s.user_name), s.category, esc(taskTitle(s.task_id) ?? ''), esc(s.note), esc(s.auto_note ?? '')].join(','),
+        [d.toLocaleDateString('en-CA'), timeOfDay(s.start), s.end ? timeOfDay(s.end) : '', Math.round(sessionMs(s) / 60000), esc(s.user_name), s.category, esc(taskTitle(s.task_id) ?? ''), esc(s.note), esc(s.auto_note ?? ''), esc((s.worked_on ?? '').split('\n').join(', '))].join(','),
       );
     }
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
@@ -49,6 +51,15 @@ export function HistoryView() {
         <div className="row">
           <Seg
             small
+            value={view}
+            onChange={setView}
+            options={[
+              { v: 'list', label: 'List' },
+              { v: 'timeline', label: 'Timeline' },
+            ]}
+          />
+          <Seg
+            small
             value={who}
             onChange={setWho}
             options={[{ v: 'all', label: 'Everyone' }, ...st.members.map((m) => ({ v: m.id, label: m.id === st.user?.id ? 'Me' : m.display_name }))]}
@@ -59,9 +70,10 @@ export function HistoryView() {
         </div>
       }
     >
-      <p className="desc">Every session with its note — a running record of what got built and when.</p>
-      {days.length === 0 && <Empty>No sessions yet.</Empty>}
-      {days.slice(0, limitDays).map(([day, list]) => (
+      {view === 'timeline' && <Timeline who={who} />}
+      {view === 'list' && <p className="desc">Every session with its note — a running record of what got built and when.</p>}
+      {view === 'list' && days.length === 0 && <Empty>No sessions yet.</Empty>}
+      {view === 'list' && days.slice(0, limitDays).map(([day, list]) => (
         <div className="daygroup" key={day}>
           <h4>
             <span>{dayLabel(day)}</span>
@@ -78,6 +90,7 @@ export function HistoryView() {
                     {s.task_id && s.note && taskTitle(s.task_id) ? ` · ${taskTitle(s.task_id)}` : ''}
                     {s.pending ? ' · not synced yet' : ''}
                   </div>
+                  {s.worked_on && <WorkedOn text={s.worked_on} />}
                   {s.auto_note && (
                     <div className="autonote" style={{ userSelect: 'text' }}>
                       <GitCommitHorizontal size={13} />
@@ -98,7 +111,7 @@ export function HistoryView() {
           </div>
         </div>
       ))}
-      {days.length > limitDays && (
+      {view === 'list' && days.length > limitDays && (
         <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
           <button className="btn" onClick={() => setLimitDays(limitDays + 14)}>
             Show older
@@ -107,5 +120,26 @@ export function HistoryView() {
       )}
       {editing && <SessionEditor session={editing} onClose={() => setEditing(null)} />}
     </Panel>
+  );
+}
+
+/** "Worked in SampleScene (scene), MiningLaser.cs, … +3 more" (click to show all). */
+function WorkedOn({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const items = text.split('\n').filter(Boolean);
+  const shown = all ? items : items.slice(0, 6);
+  return (
+    <div className="workedon" title="Scenes and files open during this session (from window titles)">
+      <FileCode2 size={13} />
+      <span>
+        {shown.join(', ')}
+        {items.length > shown.length && (
+          <button className="linkbtn" onClick={() => setAll(true)}>
+            {' '}
+            +{items.length - shown.length} more
+          </button>
+        )}
+      </span>
+    </div>
   );
 }

@@ -1,13 +1,13 @@
-import { AppWindow, ExternalLink, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
+import { AppWindow, ExternalLink, FolderGit2, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
-import { autostartGet, autostartSet, backupNow, backupRestore, backupsList, backupsOpenFolder, hostStart, hostStatus, isDesktop, openUrl, platformInfo, uninstallApp, uninstallPreview, type BackupInfo, type HostStatus, type PlatformInfo, type UninstallPreview } from '../platform';
+import { autostartGet, autostartSet, backupNow, backupRestore, backupsList, backupsOpenFolder, folderInfo, hostStart, hostStatus, isDesktop, openUrl, platformInfo, uninstallApp, uninstallPreview, type BackupInfo, type FolderInfo, type HostStatus, type PlatformInfo, type UninstallPreview } from '../platform';
 import { hotkeyLabel, hotkeyStatus } from '../desktop';
 import { InstallHelp } from '../installs';
 import { checkNow, installUpdate, useUpdates } from '../updates';
 import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
 import { currentProjectId, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
-import { endForQuit, useTracker } from '../tracker';
+import { endForQuit, matchProject, projectWords, useTracker } from '../tracker';
 import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../ui';
 
 /** Downloads the newest Windows installer and runs it (also used to update). */
@@ -16,13 +16,14 @@ const WINDOWS_INSTALL = 'irm https://github.com/kentr9593-hue/devtime/releases/l
 /** Adds the start/stop key and start-at-login lines to the Hyprland config (only once), then reloads it. */
 const HYPRLAND_SETUP = "grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, devtime --toggle\\nexec-once = devtime --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
-type Page = 'account' | 'tracking' | 'apps' | 'github' | 'server' | 'appearance' | 'about';
+type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'github' | 'server' | 'appearance' | 'about';
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
   const pages: { id: Page; label: string; icon: typeof User }[] = [
     { id: 'tracking', label: 'Tracking', icon: Timer },
     { id: 'apps', label: 'Focus apps', icon: AppWindow },
+    { id: 'projects', label: 'Projects', icon: FolderGit2 },
     { id: 'github', label: 'GitHub & notes', icon: GitBranch },
     { id: 'account', label: 'Account', icon: User },
     { id: 'server', label: 'Server', icon: Server },
@@ -43,6 +44,7 @@ export function SettingsView() {
         <div className="stack">
           {page === 'tracking' && <Tracking />}
           {page === 'apps' && <Apps />}
+          {page === 'projects' && <ProjectFolders />}
           {page === 'github' && <GithubNotes />}
           {page === 'account' && <Account />}
           {page === 'server' && <ServerPage />}
@@ -104,8 +106,23 @@ function Tracking() {
             {s.mode === 'focus' ? <b className="dim">always on</b> : <OnOff value={s.autoCategory} onChange={(autoCategory) => setSettings({ autoCategory })} />}
           </Row>
         )}
-        {isDesktop && s.mode !== 'focus' && s.autoCategory && (
-          <Row k="Switch after" sub="How long an app has to stay in front before the category changes. The switch counts from when you opened the app. Keeps a quick mouse pass over a window (focus-follows-mouse on Hyprland) from changing it.">
+        {isDesktop && (
+          <Row k="Switch project by window" sub="When a work app’s window title names one of your projects (its name, its folder’s name, or words you add under Settings → Projects), Devtime switches to that project. A running session is split so each part counts for its project.">
+            <OnOff value={s.autoProject} onChange={(autoProject) => setSettings({ autoProject })} />
+          </Row>
+        )}
+        {isDesktop && (
+          <Row k="Task from git branch" sub="When you check out a branch like feature/mining-laser in a project’s folder, the task “Mining laser” is picked. Set each project’s folder under Settings → Projects.">
+            <OnOff value={s.autoTask} onChange={(autoTask) => setSettings({ autoTask })} />
+          </Row>
+        )}
+        {isDesktop && (
+          <Row k="Note open scenes and files" sub="Adds the scenes and files you had open in work apps (MiningLaser.cs, SampleScene, ship.aseprite) to each session in the Devlog. Read from window titles only.">
+            <OnOff value={s.autoWorkedOn} onChange={(autoWorkedOn) => setSettings({ autoWorkedOn })} />
+          </Row>
+        )}
+        {isDesktop && ((s.mode !== 'focus' && s.autoCategory) || s.autoProject) && (
+          <Row k="Switch after" sub="How long an app has to stay in front before the category or project changes. The switch counts from when you opened the app. Keeps a quick mouse pass over a window (focus-follows-mouse on Hyprland) from changing it.">
             <NumField value={s.autoCategorySeconds} min={0} max={600} step={5} unit="sec" onChange={(autoCategorySeconds) => setSettings({ autoCategorySeconds })} />
           </Row>
         )}
@@ -274,6 +291,67 @@ function Apps() {
         </button>
       </div>
     </Panel>
+  );
+}
+
+/** Per project, on this computer: its folder (for the git branch) and words that identify its windows. */
+function ProjectFolders() {
+  const s = useSettings();
+  const st = useStore();
+  const tr = useTracker();
+  const cur = currentProjectId();
+  return (
+    <Panel title="Projects on this computer">
+      <p className="desc">
+        Tell Devtime where each project lives on this computer. The folder is used for <b>Task from git branch</b>, and its name (plus any extra words) for <b>Switch project by window</b>. These
+        settings are only for this computer.
+      </p>
+      {st.projects.length === 0 && <p className="dim">No projects yet.</p>}
+      {st.projects.map((p) => (
+        <ProjectFolderRow key={p.id} id={p.id} name={p.name} current={p.id === cur} folder={s.projectFolders[p.id] ?? ''} words={s.projectWords[p.id] ?? ''} branch={p.id === cur ? tr.branch : null} matchWords={projectWords(p)} />
+      ))}
+      {tr.app && (
+        <p className="desc" style={{ marginTop: 10 }}>
+          Window in front right now: <b>{tr.app}</b>
+          {matchProject(tr.app) ? <> → <b>{st.projects.find((p) => p.id === matchProject(tr.app))?.name}</b></> : ' (no project)'}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+function ProjectFolderRow(props: { id: string; name: string; current: boolean; folder: string; words: string; branch: string | null; matchWords: string[] }) {
+  const s = useSettings();
+  const [folder, setFolder] = useState(props.folder);
+  const [words, setWords] = useState(props.words);
+  const [info, setInfo] = useState<FolderInfo | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => void folderInfo(folder).then(setInfo), 300);
+    return () => clearTimeout(t);
+  }, [folder]);
+  const save = () => setSettings({ projectFolders: { ...s.projectFolders, [props.id]: folder.trim() }, projectWords: { ...s.projectWords, [props.id]: words.trim() } });
+  const status = !folder.trim()
+    ? { cls: 'dim', text: 'No folder set' }
+    : !info
+      ? { cls: 'dim', text: 'Checking…' }
+      : !info.exists
+        ? { cls: 'err', text: 'Folder not found' }
+        : !info.is_git
+          ? { cls: 'dim', text: 'Found, but it isn’t a git repo (no branch to read)' }
+          : { cls: 'ok', text: info.branch ? `Git repo · on branch ${info.branch}` : 'Git repo · no branch checked out' };
+  return (
+    <div className="projfolder">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <b>{props.name}</b>
+        {props.current && <span className="badge" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>current</span>}
+      </div>
+      <label className="dim small">Folder</label>
+      <input className="field" value={folder} placeholder={`~/${props.name.replace(/\s+/g, '-')}`} onChange={(e) => setFolder(e.target.value)} onBlur={save} />
+      <span className={`small ${status.cls}`}>{status.text}</span>
+      <label className="dim small">Extra window words (optional, comma-separated)</label>
+      <input className="field" value={words} placeholder="e.g. AsteroidMiner, AM" onChange={(e) => setWords(e.target.value)} onBlur={save} />
+      <span className="dim small">Windows match when their title contains: {props.matchWords.length ? props.matchWords.join(', ') : '—'} (spaces, dashes and capitals ignored)</span>
+    </div>
   );
 }
 

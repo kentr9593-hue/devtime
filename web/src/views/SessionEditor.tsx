@@ -8,11 +8,11 @@ import { CatSelect, Modal } from '../ui';
 import { fromLocalInput, HOUR, toLocalInput, uid, type Category, type Session } from '../util';
 
 /** Add a session by hand, or edit/delete one of yours. */
-export function SessionEditor({ session, onClose }: { session: Session | null; onClose: () => void }) {
+export function SessionEditor({ session, onClose, initial }: { session: Session | null; onClose: () => void; initial?: { start: number; end: number } }) {
   const st = useStore();
   const now = Date.now();
-  const [start, setStart] = useState(toLocalInput(session?.start ?? now - HOUR));
-  const [end, setEnd] = useState(toLocalInput(session?.end ?? now));
+  const [start, setStart] = useState(toLocalInput(session?.start ?? initial?.start ?? now - HOUR));
+  const [end, setEnd] = useState(toLocalInput(session?.end ?? initial?.end ?? now));
   const [category, setCategory] = useState<Category>(session?.category ?? 'code');
   const [taskId, setTaskId] = useState(session?.task_id ?? '');
   const [note, setNote] = useState(session?.note ?? '');

@@ -494,6 +494,53 @@ async fn stop_host() -> Option<u16> {
     Some(port)
 }
 
+// ---------- project folders (git branch) ----------
+fn expand_home(path: &str) -> std::path::PathBuf {
+    let p = path.trim();
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
+    match (p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")), home) {
+        (Some(rest), Some(h)) => h.join(rest),
+        _ if p == "~" => std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default(),
+        _ => std::path::PathBuf::from(p),
+    }
+}
+
+/// The branch checked out in `folder` (reads .git/HEAD directly), or None.
+fn read_branch(folder: &std::path::Path) -> Option<String> {
+    let dot_git = folder.join(".git");
+    let git_dir = if dot_git.is_file() {
+        // Worktrees/submodules: ".git" is a file containing "gitdir: <path>"
+        let text = std::fs::read_to_string(&dot_git).ok()?;
+        let p = std::path::PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
+        if p.is_absolute() { p } else { folder.join(p) }
+    } else {
+        dot_git
+    };
+    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    head.trim().strip_prefix("ref: refs/heads/").map(|b| b.to_string())
+}
+
+#[derive(Serialize)]
+struct FolderInfo {
+    exists: bool,
+    is_git: bool,
+    branch: Option<String>,
+}
+
+#[tauri::command]
+fn folder_info(path: String) -> FolderInfo {
+    let p = expand_home(&path);
+    FolderInfo { exists: !path.trim().is_empty() && p.is_dir(), is_git: p.join(".git").exists(), branch: read_branch(&p) }
+}
+
+#[tauri::command]
+fn git_branch(path: String) -> Option<String> {
+    if path.trim().is_empty() {
+        return None;
+    }
+    read_branch(&expand_home(&path))
+}
+
 // ---------- updates ----------
 const GITHUB_REPO: &str = "kentr9593-hue/devtime";
 
@@ -677,6 +724,8 @@ pub fn run() {
             host_status,
             host_start,
             check_update,
+            folder_info,
+            git_branch,
             run_update,
             backups_list,
             backup_now,

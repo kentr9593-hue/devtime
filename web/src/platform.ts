@@ -143,6 +143,22 @@ export async function takeStartupToggle(): Promise<boolean> {
 export async function setHotkey(accel: string) {
   if (isDesktop) await invoke('set_hotkey', { accel });
 }
+// ---------- project folders ----------
+export interface FolderInfo {
+  exists: boolean;
+  is_git: boolean;
+  branch: string | null;
+}
+export async function folderInfo(path: string): Promise<FolderInfo> {
+  if (!isDesktop) return { exists: false, is_git: false, branch: null };
+  return invoke<FolderInfo>('folder_info', { path });
+}
+/** Branch checked out in the folder, or null. */
+export async function gitBranch(path: string): Promise<string | null> {
+  if (!isDesktop || !path.trim()) return null;
+  return invoke<string | null>('git_branch', { path }).catch(() => null);
+}
+
 // ---------- updates ----------
 export interface UpdateInfo {
   current: string;

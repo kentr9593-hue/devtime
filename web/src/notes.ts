@@ -68,6 +68,7 @@ export async function aiSummary(commits: Commit[], session: Session, project: Pr
     project?.ai_instructions?.trim() ? `Follow these instructions from the developer:\n${project.ai_instructions.trim()}` : '',
     `Session: ${minutes} minutes of ${session.category} work.`,
     session.note ? `Their own note for this session: ${session.note}` : '',
+    session.worked_on ? `Scenes and files they had open (from window titles): ${session.worked_on.split('\n').join(', ')}` : '',
     `Commits made during the session:\n${commits.map((c) => `- ${c.message}`).join('\n')}`,
     'Write the entry now. Plain text, no heading, no preamble. Default to 1-3 short sentences or a few bullets unless the instructions say otherwise.',
   ]

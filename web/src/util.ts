@@ -88,6 +88,8 @@ export interface Session {
   source: string;
   /** Generated from GitHub commits or an AI summary. */
   auto_note?: string;
+  /** Scenes and files seen in work-app window titles during the session, one per line. */
+  worked_on?: string;
   pending?: boolean;
 }
 
