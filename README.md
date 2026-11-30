@@ -435,7 +435,7 @@ printf '\nbind = CTRL ALT, M, exec, logbook --marker\nbind = CTRL ALT SHIFT, M, 
 
 ### Screen time
 
-The **Screen time** page counts which app is in front, all day, while Logbook is open: today and the last 7 days, focused against "distracting" apps (you choose which), and optional daily limits with a reminder. It is **off** until you switch it on. It records app names only (never websites or window titles), stops counting after 2 minutes away from the keyboard, keeps 90 days (you can change that or delete it), and never leaves your computer. It works on Mac, Windows, Hyprland and X11.
+The **Screen time** page counts which app is in front, all day, while Logbook is open: a **Week** graph (a bar per day, your daily average and the change from the week before) and a **Day** graph (a bar per hour), your most used apps, focused against "distracting" apps (you choose which), and optional daily limits with a reminder. The graph colours follow your focus app rules in Settings; apps that match none show as Other. Hour-by-hour bars start from when you update. It is **off** until you switch it on. It records app names only (never websites or window titles), stops counting after 2 minutes away from the keyboard, keeps 90 days (you can change that or delete it), and never leaves your computer. It works on Mac, Windows, Hyprland and X11.
 
 ### Looks and wording
 

@@ -2,20 +2,22 @@
 import { Monitor, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isDesktop, platformInfo, screentimeClear, screentimeDays, type ScreenDay } from '../platform';
-import { dayKey, isDistracting, splitDay } from '../screentime';
+import { byCategory, dayKey, hourBars, isDistracting, splitDay, sum, weekSummary } from '../screentime';
 import { setSettings, useSettings } from '../settings';
 import { Empty, NumField, OnOff, Panel, Seg } from '../ui';
-import { addDays, dur } from '../util';
+import { addDays, dur, HOUR, MIN } from '../util';
 import { w } from '../words';
+import { Legend, StackedBars, type Bar } from './ScreenChart';
 
 export function ScreenTimeView() {
   const s = useSettings();
   const [days, setDays] = useState<ScreenDay[]>([]);
   const [picked, setPicked] = useState(() => dayKey(Date.now()));
+  const [view, setView] = useState<'day' | 'week'>('week');
   const [supported, setSupported] = useState(true);
   const load = () => {
     const now = Date.now();
-    void screentimeDays(dayKey(addDays(now, -6)), dayKey(now)).then(setDays, () => {});
+    void screentimeDays(dayKey(addDays(now, -13)), dayKey(now)).then(setDays, () => {});
   };
   useEffect(() => {
     if (!isDesktop) return;
@@ -28,9 +30,21 @@ export function ScreenTimeView() {
 
   const day = days.find((d) => d.day === picked) ?? { day: picked, apps: {} };
   const r = splitDay(day, s.distracting);
-  const max = Math.max(1, ...r.top.map((x) => x.ms));
-  const weekMax = Math.max(1, ...days.map((d) => splitDay(d, []).total));
+  const longest = Math.max(1, ...r.top.map((x) => x.ms));
   const name = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short' });
+  const week = days.slice(-7);
+  const summary = weekSummary(days);
+  const hours = hourBars(day, s.focusRules);
+  const bars: Bar[] =
+    view === 'week'
+      ? week.map((d) => ({ key: d.day, label: name(d.day), title: `${name(d.day)}: ${dur(sum(d.apps))}`, parts: byCategory(d.apps, s.focusRules) }))
+      : (hours ?? []).map((parts, h) => {
+          const at = new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+          return { key: String(h), label: h % 6 === 0 ? at : '', title: at, parts };
+        });
+  const tallest = Math.max(0, ...bars.map((b) => sum(b.parts)));
+  const max = view === 'week' ? Math.max(MIN, tallest) : Math.max(HOUR, tallest);
+  const missing = hours ? r.total - hours.reduce((a, h) => a + sum(h), 0) : 0;
   const mark = (app: string, bad: boolean) => setSettings({ distracting: bad ? [...s.distracting, app] : s.distracting.filter((x) => x.toLowerCase() !== app.toLowerCase()) });
 
   return (
@@ -39,12 +53,32 @@ export function ScreenTimeView() {
         <p className="desc">Counts which app is in front, all day, while Logbook is open. App names only (never websites or window titles). It stays on this computer. Time away from the keyboard isn't counted.</p>
         {!supported && <p className="err">This desktop doesn't let apps see which window is in front, so screen time can't be counted here (Hyprland, X11, Mac and Windows work).</p>}
         {!s.screenTime && <p className="dim">It's off. Switch it on to start counting.</p>}
-        <Seg small value={picked} onChange={setPicked} options={days.map((d) => ({ v: d.day, label: name(d.day) }))} />
+        <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Seg small value={view} onChange={setView} options={[{ v: 'day', label: 'Day' }, { v: 'week', label: 'Week' }]} />
+          <Seg small value={picked} onChange={setPicked} options={week.map((d) => ({ v: d.day, label: name(d.day) }))} />
+        </div>
+        {view === 'week' && (
+          <div style={{ marginTop: 10 }}>
+            <b style={{ fontSize: 22 }}>{dur(summary.average)}</b> <span className="dim">daily average</span>
+            {summary.change !== null && (
+              <span className="dim"> · {summary.change === 0 ? 'same as last week' : `${summary.change < 0 ? '↓' : '↑'} ${Math.abs(summary.change)}% from last week`}</span>
+            )}
+          </div>
+        )}
+        {view === 'day' && !hours && <p className="dim">{r.total ? "Hour by hour wasn't recorded for this day." : 'Nothing counted on this day.'}</p>}
+        {bars.length > 0 && (
+          <>
+            <StackedBars bars={bars} max={max} average={view === 'week' ? summary.average : undefined} picked={view === 'week' ? picked : undefined} onPick={view === 'week' ? setPicked : undefined} />
+            <Legend bars={bars} />
+          </>
+        )}
+        {view === 'day' && missing > MIN && <p className="dim small">Hours are only recorded since you updated Logbook.</p>}
         <div className="row" style={{ gap: 24, margin: '10px 0' }}>
           <div><b style={{ fontSize: 22 }}>{dur(r.total)}</b><div className="dim small">on screen</div></div>
           <div><b style={{ fontSize: 22 }}>{dur(r.focused)}</b><div className="dim small">focused</div></div>
           <div><b style={{ fontSize: 22 }}>{dur(r.distracting)}</b><div className="dim small">distracting</div></div>
         </div>
+        <h4 style={{ margin: '14px 0 8px' }}>Most used</h4>
         {r.top.length === 0 && <Empty>Nothing counted on this day.</Empty>}
         {r.top.map((x) => (
           <div key={x.app} style={{ marginBottom: 8 }}>
@@ -61,25 +95,13 @@ export function ScreenTimeView() {
               )}
             </div>
             <div className="hbar" style={{ height: 8 }}>
-              <div style={{ width: `${(x.ms / max) * 100}%`, background: x.distracting ? 'var(--danger)' : 'var(--accent)' }} />
+              <div style={{ width: `${(x.ms / longest) * 100}%`, background: x.distracting ? 'var(--danger)' : 'var(--accent)' }} />
             </div>
           </div>
         ))}
       </Panel>
-      <Panel title="Last 7 days">
-        {days.map((d) => {
-          const x = splitDay(d, s.distracting);
-          return (
-            <div key={d.day} className="row" style={{ gap: 8, marginBottom: 6 }}>
-              <span style={{ width: 40 }}>{name(d.day)}</span>
-              <div className="hbar" style={{ height: 10, flex: 1 }}>
-                <div style={{ width: `${(x.total / weekMax) * 100}%`, background: 'var(--accent)' }} />
-              </div>
-              <span className="dim" style={{ width: 70, textAlign: 'right' }}>{dur(x.total)}</span>
-            </div>
-          );
-        })}
-        <div className="row between" style={{ marginTop: 10 }}>
+      <Panel title="History">
+        <div className="row between">
           <span className="row" style={{ gap: 8 }}>
             Keep <NumField value={s.screenTimeKeepDays} min={7} max={3650} unit="days" onChange={(screenTimeKeepDays) => setSettings({ screenTimeKeepDays })} />
           </span>
