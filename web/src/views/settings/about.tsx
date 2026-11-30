@@ -68,7 +68,7 @@ function Updates({ os }: { os: string }) {
         </p>
       )}
       <p className="desc">Or update by hand: copy this, paste it into {shell} and press Enter. Your time, tasks and settings are kept.</p>
-      <CopyCommand text={os === 'windows' ? WINDOWS_INSTALL : 'devtime-update'} />
+      <CopyCommand text={os === 'windows' ? WINDOWS_INSTALL : 'logbook-update'} />
     </>
   );
 }

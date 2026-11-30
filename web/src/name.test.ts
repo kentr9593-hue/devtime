@@ -21,4 +21,15 @@ describe('the new name', () => {
     );
     expect(bad).toEqual([]);
   });
+  it('tells people to type logbook, not the old command', () => {
+    const bad = Object.entries(sources).flatMap(([file, text]) =>
+      text
+        .split('\n')
+        // A line that only checks for an old keybind (grep -Eqs '(devtime|logbook) …') is fine.
+        .map((line, i) => ({ line: line.replace(/\(devtime\|logbook\)/g, ''), at: `${file}:${i + 1}` }))
+        .filter((l) => /\bdevtime(-update| --)|exec, devtime|exec-once = devtime/.test(l.line))
+        .map((l) => l.at),
+    );
+    expect(bad).toEqual([]);
+  });
 });

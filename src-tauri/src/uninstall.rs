@@ -38,8 +38,11 @@ pub fn targets(include_code: bool) -> Vec<PathBuf> {
             lib.join("Logs").join(ID),
             lib.join("Preferences").join(format!("{ID}.plist")),
             lib.join("Saved Application State").join(format!("{ID}.savedState")),
-            lib.join("LaunchAgents").join("Devtime.plist"), // open at login
+            lib.join("WebKit").join("logbook"),
+            lib.join("LaunchAgents").join("Logbook.plist"), // open at login
+            lib.join("LaunchAgents").join("Devtime.plist"),
             lib.join("LaunchAgents").join("devtime.plist"),
+            PathBuf::from("/Applications/Logbook.app"),
             PathBuf::from("/Applications/Devtime.app"),
         ] {
             v.push(p);
@@ -48,19 +51,14 @@ pub fn targets(include_code: bool) -> Vec<PathBuf> {
         let data = xdg("XDG_DATA_HOME", ".local/share");
         let cache = xdg("XDG_CACHE_HOME", ".cache");
         let config = xdg("XDG_CONFIG_HOME", ".config");
-        for p in [
-            data.join(ID), // tracked time, settings, host database
-            data.join("devtime"),
-            cache.join(ID),
-            cache.join("devtime"),
-            config.join(ID),
-            config.join("autostart").join("Devtime.desktop"), // open at login
-            config.join("autostart").join("devtime.desktop"),
-            data.join("applications").join("devtime.desktop"), // app launcher entry
-            data.join("icons/hicolor/128x128/apps/devtime.png"),
-        ] {
-            v.push(p);
+        v.push(data.join(ID)); // tracked time, settings, host database
+        v.push(cache.join(ID));
+        v.push(config.join(ID));
+        for name in ["logbook", "devtime"] {
+            v.push(data.join(name));
+            v.push(cache.join(name));
         }
+        v.extend(linux_files(&config, &data, &h.join(".local/bin")));
     } else if cfg!(windows) {
         for var in ["APPDATA", "LOCALAPPDATA"] {
             if let Some(d) = std::env::var_os(var) {
@@ -70,8 +68,9 @@ pub fn targets(include_code: bool) -> Vec<PathBuf> {
     }
     if !cfg!(windows) {
         // Installed by scripts/install.sh
-        v.push(h.join(".local/bin/devtime"));
-        v.push(h.join(".local/bin/devtime-update"));
+        for p in ["logbook", "devtime", "logbook-update", "devtime-update"] {
+            v.push(h.join(".local/bin").join(p));
+        }
         v.push(xdg("XDG_CONFIG_HOME", ".config").join("fish/conf.d/devtime.fish"));
         // Old copies the installer moved aside (~/devtime-old-…)
         if let Ok(rd) = std::fs::read_dir(&h) {
@@ -91,6 +90,21 @@ pub fn targets(include_code: bool) -> Vec<PathBuf> {
     v
 }
 
+/// Start-at-login entries, launcher entries, icons and commands made by the Linux installers (old and new names).
+fn linux_files(config: &Path, data: &Path, bin: &Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    for name in ["Logbook", "logbook", "Devtime", "devtime"] {
+        v.push(config.join("autostart").join(format!("{name}.desktop")));
+    }
+    for name in ["logbook", "devtime"] {
+        v.push(data.join("applications").join(format!("{name}.desktop")));
+        v.push(data.join(format!("icons/hicolor/128x128/apps/{name}.png")));
+        v.push(bin.join(name));
+        v.push(bin.join(format!("{name}-update")));
+    }
+    v
+}
+
 fn hypr_conf() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("hypr/hyprland.conf")
 }
@@ -102,7 +116,7 @@ pub fn has_hyprland_lines() -> bool {
 
 fn is_devtime_line(l: &str) -> bool {
     let l = l.trim();
-    l.contains("devtime --toggle") || l.contains("devtime --hidden") || l.contains("devtime --clip")
+    ["devtime", "logbook"].iter().any(|app| ["--toggle", "--hidden", "--clip", "--marker"].iter().any(|flag| l.contains(&format!("{app} {flag}"))))
 }
 
 /// Remove Logbook's lines from the Hyprland config (leaves everything else as it was).
@@ -131,7 +145,8 @@ fn spawn_cleanup(paths: &[PathBuf], pid: u32) -> std::io::Result<()> {
         let uninstaller = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("uninstall.exe"))).filter(|u| u.is_file());
         let mut script = format!(
             "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500; \
-             Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'Devtime' -ErrorAction SilentlyContinue; "
+             Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'Devtime' -ErrorAction SilentlyContinue; \
+             Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'Logbook' -ErrorAction SilentlyContinue; "
         );
         if !list.is_empty() {
             script += &format!("Remove-Item -LiteralPath {list} -Recurse -Force -ErrorAction SilentlyContinue; ");
@@ -199,9 +214,9 @@ pub fn cli() {
         println!("Cancelled. Nothing was deleted.");
         return;
     }
-    // Close a running Logbook first (not this process, which is also called devtime).
+    // Close a running Logbook (or Devtime) first, but not this process.
     let me = std::process::id().to_string();
-    if let Ok(out) = Command::new("pgrep").args(["-x", "devtime"]).output() {
+    if let Ok(out) = Command::new("pgrep").args(["-x", "logbook|devtime"]).output() {
         for pid in String::from_utf8_lossy(&out.stdout).split_whitespace().filter(|p| *p != me) {
             let _ = Command::new("kill").arg(pid).status();
         }
@@ -215,4 +230,27 @@ pub fn cli() {
         }
     }
     println!("Done. Logbook is completely removed.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Uninstall removes what both the Logbook and the old Devtime installers created.
+    #[test]
+    fn removes_both_names() {
+        for line in ["bind = SUPER ALT, T, exec, logbook --toggle", "exec-once = logbook --hidden", "bind = SUPER, C, exec, logbook --clip", "bind = CTRL ALT, M, exec, logbook --marker", "bind = X, exec, logbook --marker-note", "bind = SUPER ALT, T, exec, devtime --toggle"] {
+            assert!(is_devtime_line(line), "{line}");
+        }
+        assert!(!is_devtime_line("bind = SUPER, Q, killactive"));
+        let names: Vec<String> = linux_files(Path::new("/h/.config"), Path::new("/h/.local/share"), Path::new("/h/.local/bin")).iter().map(|p| p.display().to_string()).collect();
+        for want in [
+            "/h/.local/bin/logbook", "/h/.local/bin/devtime", "/h/.local/bin/logbook-update", "/h/.local/bin/devtime-update",
+            "/h/.config/autostart/Logbook.desktop", "/h/.config/autostart/Devtime.desktop",
+            "/h/.local/share/applications/logbook.desktop", "/h/.local/share/applications/devtime.desktop",
+            "/h/.local/share/icons/hicolor/128x128/apps/logbook.png",
+        ] {
+            assert!(names.iter().any(|n| n == want), "{want} not removed: {names:?}");
+        }
+    }
 }

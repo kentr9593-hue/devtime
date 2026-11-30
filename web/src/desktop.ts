@@ -1,4 +1,4 @@
-// Desktop-only wiring: the tray menu, the start/stop and clip hotkeys, `devtime --toggle` / `--clip`, and reminders.
+// Desktop-only wiring: the tray menu, the start/stop and clip hotkeys, `logbook --toggle` / `--clip`, and reminders.
 import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
 import { getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
 import { getClips, saveClip, subscribeClips } from './clips';
@@ -85,7 +85,7 @@ async function applyHotkey() {
   if (accel === hotkeyWanted) return;
   hotkeyWanted = accel;
   if (wayland) {
-    // Wayland doesn't let apps grab global keys; the compositor's own keybind runs `devtime --toggle`.
+    // Wayland doesn't let apps grab global keys; the compositor's own keybind runs `logbook --toggle`.
     hotkeyStatus.ok = false;
     hotkeyStatus.message = 'wayland';
     return;
@@ -178,7 +178,7 @@ export function startDesktop() {
 
   window.setInterval(() => void checkReminders(), 15_000);
 
-  // Started with `devtime --toggle` while it wasn't running: start the timer once we're logged in and synced.
+  // Started with `logbook --toggle` while it wasn't running: start the timer once we're logged in and synced.
   void takeStartupToggle().then((want) => {
     if (!want) return;
     const deadline = Date.now() + 30_000;

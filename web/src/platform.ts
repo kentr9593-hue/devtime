@@ -127,7 +127,7 @@ export async function setTrayState(state: TrayState) {
   if (isDesktop) await invoke('set_tray_state', { state }).catch((e) => console.warn('tray menu', e));
 }
 
-/** Clicks from the tray menu, the global hotkey and `devtime --toggle` arrive here. */
+/** Clicks from the tray menu, the global hotkey and `logbook --toggle` arrive here. */
 export async function onTrayAction(cb: (action: string) => void) {
   if (!isDesktop) return;
   const { listen } = await import('@tauri-apps/api/event');

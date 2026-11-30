@@ -1,22 +1,31 @@
 #!/usr/bin/env bash
-# Devtime installer and updater (macOS + Linux). Windows uses Devtime-setup.exe from the Releases page.
+# Logbook (formerly Devtime) installer and updater for macOS + Linux.
+# Windows uses Logbook-setup.exe from the Releases page.
 #
 # First install:   curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash
-# Update later:    devtime-update
-# Build yourself:  devtime-update --source     (builds the code in ~/devtime, e.g. to test your own changes)
+# Update later:    logbook-update
+# Build yourself:  logbook-update --source     (builds the code in ~/devtime, e.g. to test your own changes)
 #
 # By default it downloads the finished app that GitHub built for the newest release (a few seconds).
 # If there's no download for this computer, it installs what's missing (system packages, Rust,
 # Node.js), gets the code with git and builds it. Your tracked time is stored elsewhere and is never touched.
 
-REPO="${DEVTIME_REPO:-https://github.com/kentr9593-hue/devtime.git}"
+# The GitHub repo is being renamed from devtime to logbook, so the new name is tried first.
+GH=https://github.com/kentr9593-hue
+RAW=https://raw.githubusercontent.com/kentr9593-hue
+REPO="${DEVTIME_REPO:-}"
 DIR="${DEVTIME_DIR:-$HOME/devtime}"
 BIN="$HOME/.local/bin"
-DOWNLOADS="${DEVTIME_DOWNLOAD_BASE:-https://github.com/kentr9593-hue/devtime/releases/latest/download}"
-# The updater uses the installer attached to the newest release, so work in progress on the main
-# branch never reaches anyone's Update button. Releases made before that change don't have one yet.
-RAW_SCRIPT="${DEVTIME_RAW_SCRIPT:-https://github.com/kentr9593-hue/devtime/releases/latest/download/install.sh}"
-RAW_SCRIPT_OLD="https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh"
+# Where releases are downloaded from; the first that has a download for this computer is used.
+if [ -n "${DEVTIME_DOWNLOAD_BASE:-}" ]; then
+  DOWNLOAD_BASES=("$DEVTIME_DOWNLOAD_BASE")
+else
+  DOWNLOAD_BASES=("$GH/logbook/releases/latest/download" "$GH/devtime/releases/latest/download")
+fi
+DOWNLOADS="${DOWNLOAD_BASES[0]}"
+# The names to install as. A release from before the rename is installed exactly as before.
+NAME=logbook
+APP=Logbook
 
 # Run from a temporary copy, so `git pull` can safely replace this file while it runs.
 if [ -z "${DEVTIME_INSTALLER_COPY:-}" ] && [ -f "${BASH_SOURCE[0]:-}" ]; then
@@ -97,11 +106,11 @@ linux_deps() {
 }
 
 # Libraries the finished (downloaded) app needs. Much smaller than the build packages.
-# sudo, except when started by Devtime's Update button: there's no terminal to type a password
+# sudo, except when started by Logbook's Update button: there's no terminal to type a password
 # into, so skip it (the libraries are normally there already from the first install).
 as_root() {
   if [ -n "${DEVTIME_FROM_APP:-}" ] && ! sudo -n true 2>/dev/null; then
-    warn "Skipped installing system packages (needs your password). If Devtime doesn't open, run devtime-update in a terminal."
+    warn "Skipped installing system packages (needs your password). If Logbook doesn't open, run logbook-update in a terminal."
     return 0
   fi
   sudo "$@"
@@ -123,7 +132,7 @@ linux_runtime_deps() {
       local missing
       missing="$(pacman -T "${pkgs[@]}" 2>/dev/null || true)"
       if [ -n "$missing" ]; then
-        say "Installing libraries Devtime uses (asks for your password): $(echo $missing)"
+        say "Installing libraries Logbook uses (asks for your password): $(echo $missing)"
         # shellcheck disable=SC2086
         as_root pacman -S --needed --noconfirm $missing </dev/null
       fi
@@ -133,7 +142,7 @@ linux_runtime_deps() {
       local missing=() p
       for p in "${pkgs[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
       if [ "${#missing[@]}" -gt 0 ]; then
-        say "Installing libraries Devtime uses (asks for your password): ${missing[*]}"
+        say "Installing libraries Logbook uses (asks for your password): ${missing[*]}"
         as_root apt-get update </dev/null && as_root apt-get install -y "${missing[@]}" </dev/null
       fi
       ;;
@@ -142,7 +151,7 @@ linux_runtime_deps() {
       local missing=() p
       for p in "${pkgs[@]}"; do rpm -q "$p" >/dev/null 2>&1 || missing+=("$p"); done
       if [ "${#missing[@]}" -gt 0 ]; then
-        say "Installing libraries Devtime uses (asks for your password): ${missing[*]}"
+        say "Installing libraries Logbook uses (asks for your password): ${missing[*]}"
         as_root dnf install -y "${missing[@]}" </dev/null
       fi
       ;;
@@ -183,7 +192,7 @@ install_rust() {
   minor="$(rustc --version | sed -E 's/^rustc 1\.([0-9]+).*/\1/')"
   if [ "${minor:-0}" -lt 85 ]; then
     if have rustup; then
-      say "Updating Rust (it's older than Devtime needs)"
+      say "Updating Rust (it's older than Logbook needs)"
       rustup update stable </dev/null
     else
       die "Your Rust ($(rustc --version)) is too old. Update it (Arch: sudo pacman -Syu rust) and run this again."
@@ -219,8 +228,12 @@ get_code() {
       warn "Moving the old copy (not from git) to $old. Your tracked time is stored elsewhere and is safe."
       mv "$DIR" "$old"
     fi
-    say "Downloading Devtime"
-    git clone --quiet "$REPO" "$DIR"
+    say "Downloading Logbook"
+    if [ -n "$REPO" ]; then
+      git clone --quiet "$REPO" "$DIR"
+    else
+      git clone --quiet "$GH/logbook.git" "$DIR" 2>/dev/null || git clone --quiet "$GH/devtime.git" "$DIR"
+    fi
   fi
 }
 
@@ -255,10 +268,7 @@ build_and_install() {
     say "Building the app (first time takes 5-10 minutes, updates are faster)"
     npx tauri build --bundles app </dev/null
     say "Installing to Applications"
-    stop_running_app
-    rm -rf /Applications/Devtime.app
-    cp -R target/release/bundle/macos/Devtime.app /Applications/
-    ln -sf /Applications/Devtime.app/Contents/MacOS/devtime "$BIN/devtime"
+    install_mac_app target/release/bundle/macos/Logbook.app
     install_updater
     add_to_path
     open_app
@@ -267,7 +277,7 @@ build_and_install() {
     npx tauri build --no-bundle </dev/null
     say "Installing"
     stop_running_app
-    install -m755 target/release/devtime "$BIN/devtime"
+    install_program target/release/logbook copy
     linux_desktop_entry src-tauri/icons/128x128.png
     install_updater
     add_to_path
@@ -277,48 +287,81 @@ build_and_install() {
 }
 
 # ---------------------------------------------------------------- shared install steps
-# `devtime-update`: a small script that always runs the newest installer from GitHub.
+# `logbook-update`: a small script that always runs the newest installer from GitHub (the one
+# attached to the release, so work in progress on the main branch never reaches it).
 install_updater() {
   mkdir -p "$BIN"
-  rm -f "$BIN/devtime-update" # older versions made this a link into ~/devtime; don't write through it
-  cat >"$BIN/devtime-update" <<EOF
+  local up="$BIN/$NAME-update"
+  rm -f "$up" # older versions made this a link into ~/devtime; don't write through it
+  cat >"$up" <<EOF
 #!/usr/bin/env bash
-# Updates Devtime to the newest version.  devtime-update --source  builds from ~/devtime instead.
-{ curl -fsSL "$RAW_SCRIPT" || curl -fsSL "$RAW_SCRIPT_OLD"; } | bash -s -- "\$@"
+# Updates $APP to the newest version.  $NAME-update --source  builds from ~/devtime instead.
+{ curl -fsSL "$GH/logbook/releases/latest/download/install.sh" ||
+  curl -fsSL "$GH/devtime/releases/latest/download/install.sh" ||
+  curl -fsSL "$RAW/devtime/main/scripts/install.sh"; } | bash -s -- "\$@"
 EOF
-  chmod +x "$BIN/devtime-update"
+  chmod +x "$up"
+  if [ "$NAME" = logbook ]; then
+    ln -sfn logbook-update "$BIN/devtime-update" # the old command keeps working
+  fi
+}
+
+# Install the program as $BIN/$NAME. `devtime` stays as a link, so old keybinds and habits keep working.
+install_program() { # <file or app binary> <copy|link>
+  rm -f "$BIN/$NAME"
+  if [ "$2" = link ]; then ln -s "$1" "$BIN/$NAME"; else install -m755 "$1" "$BIN/$NAME"; fi
+  if [ "$NAME" = logbook ]; then
+    rm -f "$BIN/devtime"
+    ln -s logbook "$BIN/devtime"
+  fi
 }
 
 linux_desktop_entry() {
-  mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/128x128/apps"
-  cp "$1" "$HOME/.local/share/icons/hicolor/128x128/apps/devtime.png"
-  cat >"$HOME/.local/share/applications/devtime.desktop" <<EOF
+  local apps="$HOME/.local/share/applications" icons="$HOME/.local/share/icons/hicolor/128x128/apps"
+  mkdir -p "$apps" "$icons"
+  cp "$1" "$icons/$NAME.png"
+  cat >"$apps/$NAME.desktop" <<EOF
 [Desktop Entry]
-Name=Devtime
-Comment=Track time spent on your game
-Exec=$BIN/devtime
-Icon=devtime
+Name=$APP
+Comment=Track your time
+Exec=$BIN/$NAME
+Icon=$NAME
 Terminal=false
 Type=Application
 Categories=Development;
-StartupWMClass=devtime
+StartupWMClass=$NAME
 EOF
-  have update-desktop-database && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+  if [ "$NAME" = logbook ]; then rm -f "$apps/devtime.desktop" "$icons/devtime.png"; fi
+  have update-desktop-database && update-desktop-database "$apps" >/dev/null 2>&1 || true
 }
 
 stop_running_app() {
   if [ "$OS" = Darwin ]; then
-    osascript -e 'quit app "Devtime"' >/dev/null 2>&1 && sleep 2 || true
+    local app
+    for app in Logbook Devtime; do
+      if pgrep -xiq "$app"; then osascript -e "quit app \"$app\"" >/dev/null 2>&1 && sleep 2 || true; fi
+    done
   else
+    pkill -x logbook >/dev/null 2>&1 && sleep 1 || true
     pkill -x devtime >/dev/null 2>&1 && sleep 1 || true
   fi
 }
 
+# Put the finished Mac app in Applications (removing the old Devtime app).
+install_mac_app() { # <path to the .app>
+  stop_running_app
+  rm -rf "/Applications/$APP.app"
+  ditto "$1" "/Applications/$APP.app"
+  xattr -dr com.apple.quarantine "/Applications/$APP.app" 2>/dev/null || true
+  if [ "$APP" = Logbook ]; then rm -rf /Applications/Devtime.app; fi
+  install_program "/Applications/$APP.app/Contents/MacOS/$NAME" link
+}
+
 open_app() {
   if [ "$OS" = Darwin ]; then
-    open /Applications/Devtime.app
+    open "/Applications/$APP.app"
   elif [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-    (setsid "$BIN/devtime" >/dev/null 2>&1 </dev/null &) || true
+    (setsid "$BIN/$NAME" >/dev/null 2>&1 </dev/null &) || true
   else
     OPENED=0
   fi
@@ -326,22 +369,41 @@ open_app() {
 
 finish() {
   local version="$1"
-  if [ "${OPENED:-1}" = 1 ]; then say "Done! Devtime $version is installed and open."; else say "Done! Devtime $version is installed. Open it from your app launcher or by running: devtime"; fi
+  if [ "${OPENED:-1}" = 1 ]; then say "Done! $APP $version is installed and open."; else say "Done! $APP $version is installed. Open it from your app launcher or by running: $NAME"; fi
   if [ "$NEW_PATH" = 1 ]; then
-    warn "Open a new Terminal window before using the 'devtime' and 'devtime-update' commands."
+    warn "Open a new Terminal window before using the '$NAME' and '$NAME-update' commands."
   fi
-  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && ! grep -qs 'devtime --toggle' "$HOME/.config/hypr/hyprland.conf"; then
-    warn "You're on Hyprland: open Devtime, go to Settings → Tracking, and copy the one-line command there. It adds the start/stop key and starts Devtime at login."
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && ! grep -Eqs '(devtime|logbook) --toggle' "$HOME/.config/hypr/hyprland.conf"; then
+    warn "You're on Hyprland: open $APP, go to Settings → Tracking, and copy the one-line command there. It adds the start/stop key and starts $APP at login."
   fi
-  echo "To update later, run:  devtime-update"
+  echo "To update later, run:  $NAME-update"
 }
 
 # ---------------------------------------------------------------- prebuilt download (default)
-release_asset() {
-  if [ "$OS" = Darwin ]; then echo devtime-macos-universal.zip
-  elif [ "$OS" = Linux ] && [ "$ARCH" = x86_64 ]; then echo devtime-linux-x86_64.tar.gz
+release_asset() { # <logbook|devtime>
+  if [ "$OS" = Darwin ]; then echo "$1-macos-universal.zip"
+  elif [ "$OS" = Linux ] && [ "$ARCH" = x86_64 ]; then echo "$1-linux-x86_64.tar.gz"
   else echo ""
   fi
+}
+
+# Find a download: the Logbook name first, then the name releases had before the rename.
+# Sets NAME, APP and DOWNLOADS to match what was found.
+find_download() {
+  local name base asset
+  for name in logbook devtime; do
+    asset="$(release_asset "$name")"
+    [ -n "$asset" ] || return 1
+    for base in "${DOWNLOAD_BASES[@]}"; do
+      if curl -fsIL "$base/$asset" >/dev/null 2>&1; then
+        NAME="$name"
+        if [ "$name" = devtime ]; then APP=Devtime; fi
+        DOWNLOADS="$base"
+        return 0
+      fi
+    done
+  done
+  return 1
 }
 
 # Check a download against the release's SHA256SUMS.txt. Stops if it doesn't match.
@@ -361,12 +423,11 @@ verify_download() {
 # Returns 1 if there's no finished app to download (no release yet, or an unsupported CPU).
 install_prebuilt() {
   local asset work version
-  asset="$(release_asset)"
-  [ -n "$asset" ] || return 1
-  curl -fsIL "$DOWNLOADS/$asset" >/dev/null 2>&1 || return 1
+  find_download || return 1
+  asset="$(release_asset "$NAME")"
   work="$(mktemp -d "${TMPDIR:-/tmp}/devtime-dl.XXXXXX")"
 
-  say "Downloading the newest Devtime"
+  say "Downloading the newest $APP"
   curl -fL --progress-bar "$DOWNLOADS/$asset" -o "$work/$asset" || { rm -rf "$work"; return 1; }
   verify_download "$work/$asset" "$asset"
 
@@ -374,23 +435,19 @@ install_prebuilt() {
   NEW_PATH=0
   if [ "$OS" = Darwin ]; then
     ditto -x -k "$work/$asset" "$work/app"
-    [ -d "$work/app/Devtime.app" ] || die "The download didn't contain Devtime.app."
-    version="$(defaults read "$work/app/Devtime.app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo '?')"
+    [ -d "$work/app/$APP.app" ] || die "The download didn't contain $APP.app."
+    version="$(defaults read "$work/app/$APP.app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo '?')"
     say "Installing to Applications"
-    stop_running_app
-    rm -rf /Applications/Devtime.app
-    ditto "$work/app/Devtime.app" /Applications/Devtime.app
-    xattr -dr com.apple.quarantine /Applications/Devtime.app 2>/dev/null || true
-    ln -sf /Applications/Devtime.app/Contents/MacOS/devtime "$BIN/devtime"
+    install_mac_app "$work/app/$APP.app"
   else
     linux_runtime_deps
     tar -xzf "$work/$asset" -C "$work"
-    [ -x "$work/devtime/devtime" ] || die "The download didn't contain the Devtime app."
-    version="$(cat "$work/devtime/VERSION" 2>/dev/null || echo '?')"
+    [ -x "$work/$NAME/$NAME" ] || die "The download didn't contain the $APP app."
+    version="$(cat "$work/$NAME/VERSION" 2>/dev/null || echo '?')"
     say "Installing"
     stop_running_app
-    install -m755 "$work/devtime/devtime" "$BIN/devtime"
-    linux_desktop_entry "$work/devtime/devtime.png"
+    install_program "$work/$NAME/$NAME" copy
+    linux_desktop_entry "$work/$NAME/$NAME.png"
   fi
   install_updater
   add_to_path
@@ -414,7 +471,7 @@ source_install() {
 main() {
   case "$OS" in
     Darwin | Linux) ;;
-    *) die "This script is for macOS and Linux. On Windows, download Devtime-setup.exe from https://github.com/kentr9593-hue/devtime/releases" ;;
+    *) die "This script is for macOS and Linux. On Windows, download Logbook-setup.exe from https://github.com/kentr9593-hue/logbook/releases (or kentr9593-hue/devtime/releases)" ;;
   esac
   case "${1:-}" in
     --build)
@@ -427,7 +484,7 @@ main() {
     --source) source_install ;;
     *)
       install_prebuilt && return
-      warn "There's no ready-made download for this computer yet, so I'll build Devtime from its source code instead (10-20 minutes the first time)."
+      warn "There's no ready-made download for this computer yet, so I'll build Logbook from its source code instead (10-20 minutes the first time)."
       source_install
       ;;
   esac

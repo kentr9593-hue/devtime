@@ -74,7 +74,7 @@ export async function refreshStatus() {
   }
 }
 
-/** Save the buffer as a clip. Called by the hotkey, the tray, `devtime --clip` and the Clip button. */
+/** Save the buffer as a clip. Called by the hotkey, the tray, `logbook --clip` and the Clip button. */
 export async function saveClip() {
   if (state.saving) return;
   const s = getSettings();

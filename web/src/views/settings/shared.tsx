@@ -9,10 +9,10 @@ export const WINDOWS_INSTALL =
   '$f="$env:TEMP\\Logbook-setup.exe"; try { irm https://github.com/kentr9593-hue/logbook/releases/latest/download/Logbook-setup.exe -OutFile $f -ErrorAction Stop } catch { irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Logbook-setup.exe -OutFile $f }; Start-Process $f';
 
 /** Adds the "Clip that" key (Super + Alt + C) to the Hyprland config (only once), then reloads it. */
-export const HYPRLAND_CLIP = "grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, C, exec, devtime --clip\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
+export const HYPRLAND_CLIP = "grep -Eqs '(devtime|logbook) --clip' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, C, exec, logbook --clip\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
 /** Adds the start/stop key and start-at-login lines to the Hyprland config (only once), then reloads it. */
-export const HYPRLAND_SETUP = "grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, devtime --toggle\\nexec-once = devtime --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
+export const HYPRLAND_SETUP = "grep -Eqs '(devtime|logbook) --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, logbook --toggle\\nexec-once = logbook --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
 export function Row({ k, sub, children }: { k: string; sub?: string; children: React.ReactNode }) {
   return (

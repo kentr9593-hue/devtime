@@ -198,7 +198,7 @@ export function Desktop({ info }: { info: PlatformInfo }) {
           </>
         )}
       </Row>
-      {wayland && !info.hyprland && <CopyCommand text="devtime --toggle" />}
+      {wayland && !info.hyprland && <CopyCommand text="logbook --toggle" />}
       {!wayland && !hotkeyStatus.ok && hotkeyStatus.message && <p className="err">Couldn't set that hotkey: {hotkeyStatus.message}. Another app may already use it. Format example: CmdOrCtrl+Alt+Shift+T</p>}
       {info.hyprland && (
         <>

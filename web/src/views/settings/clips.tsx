@@ -65,7 +65,7 @@ export function ClipsPage() {
           )}
         </Row>
         {!wayland && s.clips && !hotkeyStatus.ok && hotkeyStatus.message && <p className="err">Couldn't set a hotkey: {hotkeyStatus.message}</p>}
-        {wayland && !info.hyprland && <CopyCommand text="devtime --clip" />}
+        {wayland && !info.hyprland && <CopyCommand text="logbook --clip" />}
         {info.hyprland && (
           <>
             <p className="desc">Hyprland setup: copy this, paste it into Terminal and press Enter. It adds one line to your Hyprland config (only if it isn’t there yet) and reloads it. After that, Super + Alt + C saves a clip.</p>

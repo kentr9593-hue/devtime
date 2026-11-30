@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish a new Devtime version: bumps the version number everywhere, commits your changes,
+# Publish a new Logbook version: bumps the version number everywhere, commits your changes,
 # and pushes with a version tag. GitHub then builds the Mac, Linux and Windows apps (Actions tab).
 #
 #   bash scripts/release.sh          0.2.0 -> 0.2.1
@@ -43,7 +43,7 @@ if [ "$new" != "$current" ]; then
 fi
 
 git add -A
-git commit -q -m "Devtime $new" || true
+git commit -q -m "Logbook $new" || true
 git tag "$tag"
 git push -q origin "$branch" || die "Couldn't push to GitHub. Check your internet connection and that you're signed in to GitHub (git push works)."
 git push -q origin "$tag"

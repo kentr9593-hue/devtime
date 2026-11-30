@@ -1,4 +1,4 @@
-# Builds the finished Mac, Linux and Windows apps on GitHub's computers and attaches them to a release.
+# Builds the finished Logbook apps for Mac, Linux and Windows on GitHub's computers and attaches them to a release.
 # Runs when a version tag like v0.2.1 is pushed (scripts/release.sh does that for you).
 # You can also start it by hand from the Actions tab to test a build without releasing.
 name: Release
@@ -57,18 +57,18 @@ jobs:
         run: |
           npx tauri build --target universal-apple-darwin --bundles app
           mkdir -p out
-          ditto -c -k --keepParent target/universal-apple-darwin/release/bundle/macos/Devtime.app out/devtime-macos-universal.zip
+          ditto -c -k --keepParent target/universal-apple-darwin/release/bundle/macos/Logbook.app out/logbook-macos-universal.zip
 
       - name: Build (Linux)
         if: matrix.name == 'linux'
         run: |
           npx tauri build --no-bundle
-          mkdir -p out/devtime
-          cp target/release/devtime out/devtime/devtime
-          cp src-tauri/icons/128x128.png out/devtime/devtime.png
-          node -p "require('./package.json').version" > out/devtime/VERSION
-          tar -C out -czf out/devtime-linux-x86_64.tar.gz devtime
-          rm -rf out/devtime
+          mkdir -p out/logbook
+          cp target/release/logbook out/logbook/logbook
+          cp src-tauri/icons/128x128.png out/logbook/logbook.png
+          node -p "require('./package.json').version" > out/logbook/VERSION
+          tar -C out -czf out/logbook-linux-x86_64.tar.gz logbook
+          rm -rf out/logbook
 
       - name: Build (Windows installer)
         if: matrix.name == 'windows'
@@ -76,7 +76,9 @@ jobs:
         run: |
           npx tauri build --bundles nsis
           mkdir -p out
-          cp target/release/bundle/nsis/*-setup.exe out/Devtime-setup.exe
+          cp target/release/bundle/nsis/*-setup.exe out/Logbook-setup.exe
+          # Devtime 0.2.x on Windows downloads the old name. Remove this after one release.
+          cp out/Logbook-setup.exe out/Devtime-setup.exe
 
       - uses: actions/upload-artifact@v6
         with:
@@ -104,4 +106,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la dist
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Devtime ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Logbook ${GITHUB_REF_NAME#v}" --generate-notes
