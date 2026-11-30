@@ -4,15 +4,16 @@
 use rand_core::OsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,7 +35,26 @@ pub struct Config {
     pub db_path: PathBuf,
     pub addr: SocketAddr,
     pub open_registration: bool,
+    /// Accept connections from any network. Off: only this computer and Tailscale (100.64.0.0/10).
+    pub any_network: bool,
 }
+
+/// How a server accepts people.
+#[derive(Clone, Copy)]
+pub struct Options {
+    /// `false` (`--closed`): only the first account can sign up, whatever the admin setting says.
+    pub open_registration: bool,
+    /// Accept connections from any network instead of only this computer and Tailscale.
+    pub any_network: bool,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Options { open_registration: true, any_network: false }
+    }
+}
+
+/// Wrong passwords allowed for one username before logins for it are slowed down.
+const FREE_TRIES: u32 = 5;
 
 pub(crate) struct Inner {
     pub(crate) db: Mutex<Connection>,
@@ -42,6 +62,8 @@ pub(crate) struct Inner {
     open_registration: bool,
     /// (user, project) → when their current working stretch began (for Discord start/stop posts).
     pub(crate) live: Mutex<std::collections::HashMap<(String, String), i64>>,
+    /// Lowercase username → (wrong passwords in a row, last wrong one in ms, no more tries before this time in ms).
+    login_fails: Mutex<std::collections::HashMap<String, (u32, i64, i64)>>,
 }
 type AppState = Arc<Inner>;
 
@@ -106,6 +128,11 @@ CREATE TABLE IF NOT EXISTS editor_events(id TEXT PRIMARY KEY, project_id TEXT NO
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, at INTEGER NOT NULL, ms INTEGER NOT NULL DEFAULT 0,
   data TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS editor_events_proj_at ON editor_events(project_id, at);
+CREATE INDEX IF NOT EXISTS sessions_task ON sessions(task_id);
+CREATE INDEX IF NOT EXISTS sessions_user_proj ON sessions(user_id, project_id, start);
+CREATE INDEX IF NOT EXISTS tasks_proj ON tasks(project_id);
+CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id);
+CREATE TABLE IF NOT EXISTS server_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bug_links(message_id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   task_id TEXT NOT NULL, channel_id TEXT NOT NULL, created INTEGER NOT NULL, replied INTEGER NOT NULL DEFAULT 0);
 "#;
@@ -175,7 +202,13 @@ fn add_column(c: &Connection, table: &str, col: &str, def: &str) -> rusqlite::Re
 
 fn new_state(conn: Connection, open_registration: bool) -> AppState {
     // Start the change counter at the current time, so clients always notice a restarted (or restored) server.
-    Arc::new(Inner { db: Mutex::new(conn), rev: AtomicU64::new(now_ms() as u64), open_registration, live: Mutex::new(Default::default()) })
+    Arc::new(Inner {
+        db: Mutex::new(conn),
+        rev: AtomicU64::new(now_ms() as u64),
+        open_registration,
+        live: Mutex::new(Default::default()),
+        login_fails: Mutex::new(Default::default()),
+    })
 }
 
 pub fn router_with_db(conn: Connection, open_registration: bool) -> Router {
@@ -190,6 +223,7 @@ fn router(state: AppState) -> Router {
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(get_me).patch(patch_me))
+        .route("/api/server", get(get_server).patch(patch_server))
         .route("/api/projects", get(list_projects).post(create_project))
         .route("/api/projects/{id}", axum::routing::patch(patch_project).delete(delete_project))
         .route("/api/projects/{id}/members", get(list_members).post(add_member))
@@ -209,8 +243,26 @@ fn router(state: AppState) -> Router {
         .route("/api/sessions", post(upsert_session))
         .route("/api/sessions/{id}", delete(delete_session))
         .fallback(static_files)
-        .layer(tower_http::cors::CorsLayer::very_permissive())
+        // No CORS headers on purpose: the app and the bundled web page never need them, and without
+        // them other websites open in someone's browser can't send requests to this server.
         .with_state(state)
+}
+
+/// This computer, or a Tailscale address (100.64.0.0/10 or fd7a:115c:a1e0::/48).
+pub fn tailnet_or_local(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || (v4.octets()[0] == 100 && v4.octets()[1] & 0xC0 == 64),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+    }
+}
+
+async fn tailnet_only(req: Request, next: Next) -> Response {
+    if let Some(ConnectInfo(addr)) = req.extensions().get::<ConnectInfo<SocketAddr>>() {
+        if !tailnet_or_local(addr.ip()) {
+            return ApiErr(StatusCode::FORBIDDEN, "this server only accepts connections over Tailscale".into()).into_response();
+        }
+    }
+    next.run(req).await
 }
 
 /// Serve on an already-bound listener until `shutdown` resolves (used by the desktop app's host mode).
@@ -222,11 +274,25 @@ pub async fn serve_until(
     open_registration: bool,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    serve_with(listener, db_path, Options { open_registration, ..Options::default() }, shutdown).await
+}
+
+/// Like `serve_until`, with every option spelled out.
+pub async fn serve_with(
+    listener: tokio::net::TcpListener,
+    db_path: PathBuf,
+    opts: Options,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let conn = open_db(&db_path)?;
-    let state = new_state(conn, open_registration);
+    let state = new_state(conn, opts.open_registration);
     let backups = tokio::spawn(backup::daily_loop(db_path.clone()));
     let discord = tokio::spawn(discord::run(state.clone()));
-    let r = axum::serve(listener, router(state)).with_graceful_shutdown(shutdown).await;
+    let mut app = router(state);
+    if !opts.any_network {
+        app = app.layer(axum::middleware::from_fn(tailnet_only));
+    }
+    let r = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown).await;
     backups.abort();
     discord.abort();
     let _ = backups.await;
@@ -241,7 +307,8 @@ pub async fn serve_on(listener: tokio::net::TcpListener, db_path: PathBuf, open_
 
 pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let listener = tokio::net::TcpListener::bind(cfg.addr).await?;
-    serve_on(listener, cfg.db_path, cfg.open_registration).await
+    let opts = Options { open_registration: cfg.open_registration, any_network: cfg.any_network };
+    serve_with(listener, cfg.db_path, opts, std::future::pending()).await
 }
 
 // ---------- helpers ----------
@@ -318,21 +385,60 @@ struct RegisterBody {
     display_name: Option<String>,
 }
 
+/// Hash a password on a blocking thread (Argon2 takes tens of milliseconds on purpose).
+async fn hash_password(password: String) -> Result<String, ApiErr> {
+    tokio::task::spawn_blocking(move || {
+        Argon2::default().hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng)).map(|h| h.to_string())
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or_else(|| bad("could not hash password"))
+}
+
+/// Check a password on a blocking thread. Unknown users are checked against a dummy hash, so
+/// the answer takes as long either way and doesn't reveal which usernames exist.
+async fn password_ok(password: String, hash: Option<String>) -> bool {
+    static DUMMY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        Argon2::default().hash_password(b"not a real password", &SaltString::generate(&mut OsRng)).map(|h| h.to_string()).unwrap_or_default()
+    });
+    tokio::task::spawn_blocking(move || {
+        let known = hash.is_some();
+        let hash = hash.unwrap_or_else(|| DUMMY.clone());
+        let ok = PasswordHash::new(&hash).is_ok_and(|p| Argon2::default().verify_password(password.as_bytes(), &p).is_ok());
+        ok && known
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Is sign-up allowed right now? The first account always can; after that the admin decides
+/// (Settings → Server), unless the server was started with `--closed`.
+fn signups_open(s: &AppState, db: &Connection) -> Result<bool, ApiErr> {
+    let users: i64 = db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+    Ok(users == 0 || (s.open_registration && server_setting(db, "signups_open")?.as_deref() != Some("0")))
+}
+
+fn server_setting(db: &Connection, key: &str) -> Result<Option<String>, ApiErr> {
+    Ok(db.query_row("SELECT value FROM server_settings WHERE key=?1", [key], |r| r.get(0)).optional()?)
+}
+
 async fn register(State(s): State<AppState>, Json(b): Json<RegisterBody>) -> R {
     let username = b.username.trim().to_string();
     if username.len() < 2 || username.len() > 32 || !username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == '.') {
         return Err(bad("username must be 2-32 letters, numbers, _ - or ."));
     }
-    if b.password.len() < 6 {
-        return Err(bad("password must be at least 6 characters"));
+    if b.password.chars().count() < 8 {
+        return Err(bad("password must be at least 8 characters"));
     }
-    let hash = Argon2::default()
-        .hash_password(b.password.as_bytes(), &SaltString::generate(&mut OsRng))
-        .map_err(|_| bad("could not hash password"))?
-        .to_string();
+    if !signups_open(&s, &s.db.lock().unwrap())? {
+        return Err(ApiErr(StatusCode::FORBIDDEN, "sign-ups are closed on this server (the host can open them in Settings → Server)".into()));
+    }
+    let hash = hash_password(b.password).await?;
     let db = s.db.lock().unwrap();
-    let count: i64 = db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
-    if count > 0 && !s.open_registration {
+    // Checked again: another sign-up may have happened while the password was being hashed.
+    let first = db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get::<_, i64>(0))? == 0;
+    if !signups_open(&s, &db)? {
         return Err(ApiErr(StatusCode::FORBIDDEN, "sign-ups are closed on this server".into()));
     }
     let exists = db.query_row("SELECT 1 FROM users WHERE username=?1", [&username], |_| Ok(())).optional()?;
@@ -343,7 +449,7 @@ async fn register(State(s): State<AppState>, Json(b): Json<RegisterBody>) -> R {
     let display = b.display_name.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| username.clone());
     db.execute(
         "INSERT INTO users(id, username, display_name, pass_hash, is_admin, created) VALUES(?1,?2,?3,?4,?5,?6)",
-        params![id, username, display.trim(), hash, (count == 0) as i64, now_ms()],
+        params![id, username, display.trim(), hash, first as i64, now_ms()],
     )?;
     let token = format!("{}{}", new_id(), new_id());
     db.execute("INSERT INTO tokens(token, user_id, created) VALUES(?1,?2,?3)", params![token, id, now_ms()])?;
@@ -361,15 +467,50 @@ struct LoginBody {
     password: String,
 }
 
+/// Seconds until `username` may try again after too many wrong passwords (0 = now).
+fn login_wait(s: &AppState, username: &str) -> i64 {
+    let fails = s.login_fails.lock().unwrap();
+    fails.get(username).map(|&(_, _, until)| ((until - now_ms()) + 999) / 1000).unwrap_or(0).max(0)
+}
+
+/// Remember a wrong password. After FREE_TRIES the wait doubles each time: 30 s, 1 min, 2 min … 15 min.
+fn login_failed(s: &AppState, username: &str) {
+    let mut fails = s.login_fails.lock().unwrap();
+    let now = now_ms();
+    // Forget usernames with no wrong password for an hour (keeps the list small).
+    fails.retain(|_, &mut (_, last, _)| now - last < 3_600_000);
+    let e = fails.entry(username.to_string()).or_insert((0, 0, 0));
+    e.0 += 1;
+    e.1 = now;
+    if e.0 >= FREE_TRIES {
+        let wait_s = (30i64 << (e.0 - FREE_TRIES).min(5)).min(15 * 60);
+        e.2 = now + wait_s * 1000;
+    }
+}
+
 async fn login(State(s): State<AppState>, Json(b): Json<LoginBody>) -> R {
-    let db = s.db.lock().unwrap();
-    let row: Option<(String, String)> = db
-        .query_row("SELECT id, pass_hash FROM users WHERE username=?1", [b.username.trim()], |r| Ok((r.get(0)?, r.get(1)?)))
+    let username = b.username.trim().to_lowercase();
+    let wait = login_wait(&s, &username);
+    if wait > 0 {
+        return Err(ApiErr(StatusCode::TOO_MANY_REQUESTS, format!("too many wrong passwords; try again in {wait} seconds")));
+    }
+    let row: Option<(String, String)> = s
+        .db
+        .lock()
+        .unwrap()
+        .query_row("SELECT id, pass_hash FROM users WHERE username=?1", [&username], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
-    let wrong = || ApiErr(StatusCode::UNAUTHORIZED, "wrong username or password".into());
-    let (id, hash) = row.ok_or_else(wrong)?;
-    let parsed = PasswordHash::new(&hash).map_err(|_| wrong())?;
-    Argon2::default().verify_password(b.password.as_bytes(), &parsed).map_err(|_| wrong())?;
+    let (id, hash) = match row {
+        Some((id, hash)) => (Some(id), Some(hash)),
+        None => (None, None),
+    };
+    let ok = password_ok(b.password, hash).await;
+    let Some(id) = id.filter(|_| ok) else {
+        login_failed(&s, &username);
+        return Err(ApiErr(StatusCode::UNAUTHORIZED, "wrong username or password".into()));
+    };
+    s.login_fails.lock().unwrap().remove(&username);
+    let db = s.db.lock().unwrap();
     let token = format!("{}{}", new_id(), new_id());
     db.execute("INSERT INTO tokens(token, user_id, created) VALUES(?1,?2,?3)", params![token, id, now_ms()])?;
     Ok(Json(json!({"token": token, "user": user_json(&db, &id)?})))
@@ -404,6 +545,38 @@ async fn patch_me(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<P
     }
     bump(&s);
     Ok(Json(user_json(&db, &u.id)?))
+}
+
+// ---------- server settings (admin) ----------
+async fn get_server(State(s): State<AppState>, headers: HeaderMap) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    let users: i64 = db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+    Ok(Json(json!({
+        "signups_open": server_setting(&db, "signups_open")?.as_deref() != Some("0"),
+        // `--closed` on the command line overrides the setting.
+        "signups_locked": !s.open_registration,
+        "users": users,
+        "is_admin": u.is_admin,
+    })))
+}
+
+#[derive(Deserialize)]
+struct ServerBody {
+    signups_open: Option<bool>,
+}
+async fn patch_server(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<ServerBody>) -> R {
+    let u = auth(&s, &headers)?;
+    if !u.is_admin {
+        return Err(ApiErr(StatusCode::FORBIDDEN, "only the host's admin account can change this".into()));
+    }
+    if let Some(open) = b.signups_open {
+        s.db.lock().unwrap().execute(
+            "INSERT INTO server_settings(key, value) VALUES('signups_open', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [if open { "1" } else { "0" }],
+        )?;
+    }
+    get_server(State(s), headers).await
 }
 
 // ---------- projects ----------

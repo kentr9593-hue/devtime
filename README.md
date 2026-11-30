@@ -224,13 +224,15 @@ bash ~/devtime/scripts/install.sh --source
 
 When Devtime opens, it asks where your data should live:
 
-- **This computer hosts**: pick this on the computer that keeps everyone's data (Bob's). Then click **Sign up** and make an account. The first account becomes the admin.
+- **This computer hosts**: pick this on the computer that keeps everyone's data (Bob's). Then click **Sign up** and make an account (passwords need at least 8 characters). The first account becomes the admin.
   - Mac: if it asks to "accept incoming network connections", click **Allow**. Windows: if the firewall asks, click **Allow access**. That's what lets your friends connect.
 - **Join a server**: pick this on everyone else's computer. Paste the host's address (the host finds it in **Settings → Server**, with a **Copy** button; it looks like `http://100.101.102.103:7420`). Then **Sign up**.
 
 After a friend signs up, the host adds them: **Team & projects** (people icon) → type their username → **Add**.
 
-> No install at all? Anyone can also open the host's address in a web browser, including on a phone, and use Devtime there. The browser version only has manual start/stop; auto tracking needs the desktop app.
+**Closing sign-ups.** Once everyone has an account, the admin can turn off **Settings → Server → New accounts** so nobody else can sign up. Turn it on again for a minute when a new teammate joins.
+
+> No install at all? Anyone can also open the host's address in a web browser, including on a phone (with Tailscale on it), and use Devtime there. The browser version only has manual start/stop; auto tracking needs the desktop app.
 
 **If something extra is needed.** When Devtime needs another program to work on your computer (for example Tailscale, or a notification service on Hyprland), the Settings page shows a **Needs …** box. It says what the program does, links to its official page, and gives the install command for your system with a **Copy** button.
 
@@ -262,6 +264,8 @@ curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
 
 On Linux the last command prints a link. Open it in your browser to sign in. On Mac and Windows, sign in from the Tailscale icon.
 
+**Only over Tailscale.** For safety, the host only accepts connections from its own computer and over Tailscale. Someone on the same Wi-Fi or dorm network can't connect without Tailscale, even if they know the address.
+
 **Letting a friend in:** the host goes to https://login.tailscale.com/admin/machines, clicks the **⋯** next to their computer, picks **Share…**, and sends the link to their friend. After the friend accepts, the address in **Settings → Server** works for them.
 
 ---
@@ -269,6 +273,8 @@ On Linux the last command prints a link. Open it in your browser to sign in. On 
 ## 7. Updating
 
 **The easy way:** when a new version is out, Devtime shows a notification and an **Update to …** button in its bottom bar (also in **Settings → About**). Click it. Devtime closes and reopens on the new version a few seconds later, and a running timer keeps going. On Windows, the installer opens; click through it.
+
+Updates come from the newest release on GitHub, and Devtime checks each download against the release's checksum list before installing it, so a damaged or changed download is never installed.
 
 If the button doesn't work, update by hand:
 
@@ -598,6 +604,14 @@ grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER
 
 **"command not found: devtime-update"**: open a new Terminal window and try again, or run `curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash`.
 
+**"This server only accepts connections over Tailscale"**: you're connecting over Wi-Fi or a local network. Turn on Tailscale on both computers and use the host's `100.x.x.x` address from **Settings → Server**.
+
+**"Too many wrong passwords; try again in … seconds"**: after 5 wrong passwords in a row, that account waits a little before the next try (30 seconds, doubling up to 15 minutes). Wait, then type it carefully.
+
+**"Sign-ups are closed on this server"**: ask the host to turn on **Settings → Server → New accounts** while you sign up.
+
+**"N not saved" in the bottom bar**: the server refused some tracked time (for example, you were removed from that project). **Settings → Server** lists each one with the reason, so you can add the time again in History.
+
 **The install stopped with an error**: copy everything from Terminal and send it to Bob (or paste it to Claude).
 
 **I can't see the tray icon (Linux)**: your bar needs a system tray. On Hyprland with Waybar, see step 2 of [Hyprland setup](#11-hyprland-setup). You can always open the window by running `devtime` or from your app launcher.
@@ -648,7 +662,7 @@ scripts/     install.sh: downloads the finished app (or builds it with --source)
 ```
 
 - Live-reload dev mode: `cd ~/devtime && npm run dev`
-- Server only, without a window (e.g. on an always-on Linux box): `cd ~/devtime && cargo run --release -p devtime-server -- --port 7420 --data ~/devtime-data`
+- Server only, without a window (e.g. on an always-on Linux box): `cd ~/devtime && cargo run --release -p devtime-server -- --port 7420 --data ~/devtime-data`. It only accepts connections from that computer and over Tailscale; add `--any-network` to allow every network, or `--closed` so only the first account can sign up.
 - Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --clip` (save an instant replay clip), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection), `devtime --uninstall` (remove everything).
 - Build and install your own local changes (Mac/Linux): `devtime-update --source`
 

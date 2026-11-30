@@ -64,7 +64,20 @@ export interface Task {
   votes?: number;
 }
 
-type Op = { kind: 'upsert'; id: string; body: Session } | { kind: 'delete'; id: string };
+/** A session change waiting to upload. `owner` ("<server>|<user id>") is who made it, so it only ever
+ *  uploads to that server as that account, even after logging out or switching servers. */
+type Change = { kind: 'upsert'; id: string; body: Session } | { kind: 'delete'; id: string };
+type Op = Change & { owner: string };
+
+/** A change the server refused (4xx). Kept so it can be shown instead of silently lost. */
+export interface Rejected {
+  id: string;
+  kind: Op['kind'];
+  reason: string;
+  at: number;
+  /** The session as it was sent, so the time isn't lost. */
+  body?: Session;
+}
 
 export interface State {
   token: string | null;
@@ -78,6 +91,8 @@ export interface State {
   online: boolean;
   lastSync: number;
   pending: number;
+  /** Changes the server refused, for this account on this server. */
+  rejected: Rejected[];
   loaded: boolean;
   /** Which project the members/tasks/sessions above belong to. */
   loadedProject: string | null;
@@ -86,12 +101,28 @@ export interface State {
 
 const AUTH_KEY = 'devtime.auth';
 const OUTBOX_KEY = 'devtime.outbox';
+const REJECTED_KEY = 'devtime.rejected';
 /** How far back session history is pulled (stats use up to this). */
 export const HISTORY_DAYS = 120;
 
 const savedAuth = loadRaw<{ token: string | null; user: User | null }>(AUTH_KEY, { token: null, user: null });
-let outbox: Op[] = loadRaw<Op[]>(OUTBOX_KEY, []);
+
+/** "<server>|<user id>" for whoever is logged in now, or null. */
+function ownerKey(user: User | null = state.user): string | null {
+  return user ? `${serverUrl()}|${user.id}` : null;
+}
+
+// Changes saved before owners existed belong to whoever was logged in then.
+let outbox: Op[] = loadRaw<Op[]>(OUTBOX_KEY, [])
+  .map((o) => (o.owner ? o : { ...o, owner: ownerKey(savedAuth.user) ?? '' }))
+  .filter((o) => o.owner);
+let rejected: (Rejected & { owner: string })[] = loadRaw(REJECTED_KEY, []);
 let serverSessions: Session[] = [];
+
+const mine = <T extends { owner: string }>(list: T[]) => {
+  const me = ownerKey();
+  return me ? list.filter((o) => o.owner === me) : [];
+};
 
 let state: State = {
   token: savedAuth.token,
@@ -104,11 +135,13 @@ let state: State = {
   live: [],
   online: false,
   lastSync: 0,
-  pending: outbox.length,
+  pending: 0,
+  rejected: [],
   loaded: false,
   loadedProject: null,
   error: null,
 };
+state = { ...state, pending: mine(outbox).length, rejected: mine(rejected) };
 const listeners = new Set<() => void>();
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
@@ -175,12 +208,14 @@ export async function login(username: string, password: string, register: boolea
   });
   save(AUTH_KEY, { token: r.token, user: r.user });
   set({ token: r.token, user: r.user, error: null });
+  persistOutbox(); // show this account's waiting changes, not the last one's
   await refresh(true);
 }
 
 function logoutLocal() {
   save(AUTH_KEY, { token: null, user: null });
-  set({ token: null, user: null, projects: [], members: [], tasks: [], sessions: [], live: [], loaded: false, loadedProject: null });
+  serverSessions = [];
+  set({ token: null, user: null, projects: [], members: [], tasks: [], sessions: [], live: [], loaded: false, loadedProject: null, pending: 0, rejected: [] });
 }
 export async function logout() {
   await api('POST', '/api/logout').catch(() => {});
@@ -199,7 +234,7 @@ let refreshing = false;
 
 function mergeSessions() {
   const map = new Map(serverSessions.map((s) => [s.id, s]));
-  for (const op of outbox) {
+  for (const op of mine(outbox)) {
     if (op.kind === 'delete') map.delete(op.id);
     else map.set(op.id, { ...op.body, pending: true });
   }
@@ -217,6 +252,8 @@ export async function refresh(force = false) {
   if (!state.token || refreshing) return;
   refreshing = true;
   try {
+    // Read once, before downloading: a change that lands during the download bumps it again,
+    // so the next poll still notices it.
     const { rev } = await api<{ rev: number }>('GET', '/api/rev');
     await flushOutbox();
     if (!force && rev === lastRev && state.loaded) {
@@ -240,7 +277,7 @@ export async function refresh(force = false) {
       serverSessions = sessions;
       set({ members, tasks, live, milestones, sessions: mergeSessions(), loadedProject: pid });
     }
-    lastRev = (await api<{ rev: number }>('GET', '/api/rev')).rev;
+    lastRev = rev;
     set({ online: true, loaded: true, lastSync: Date.now(), error: null });
   } catch (e) {
     const err = e as ApiError;
@@ -261,31 +298,44 @@ export function startPolling() {
 // ---------- outbox (offline-safe writes) ----------
 function persistOutbox() {
   save(OUTBOX_KEY, outbox);
-  set({ pending: outbox.length, sessions: mergeSessions() });
+  save(REJECTED_KEY, rejected);
+  set({ pending: mine(outbox).length, rejected: mine(rejected), sessions: mergeSessions() });
+}
+
+function queue(op: Change) {
+  const owner = ownerKey();
+  if (!owner) return logEvent('sync', `not logged in: dropped ${op.kind} ${op.id}`);
+  outbox = outbox.filter((o) => !(o.id === op.id && o.owner === owner));
+  outbox.push({ ...op, owner });
+  persistOutbox();
+  void flushOutbox();
 }
 
 /** Save a session. Goes to the outbox first so nothing is lost while offline. */
 export function putSession(s: Session) {
-  outbox = outbox.filter((o) => o.id !== s.id);
-  outbox.push({ kind: 'upsert', id: s.id, body: { ...s, pending: undefined } });
-  persistOutbox();
-  void flushOutbox();
+  queue({ kind: 'upsert', id: s.id, body: { ...s, pending: undefined } });
 }
 export function removeSession(id: string) {
-  outbox = outbox.filter((o) => o.id !== id);
-  outbox.push({ kind: 'delete', id });
   serverSessions = serverSessions.filter((s) => s.id !== id);
+  queue({ kind: 'delete', id });
+}
+
+/** Forget refused changes (after the person has seen them). */
+export function dismissRejected() {
+  const me = ownerKey();
+  rejected = rejected.filter((r) => r.owner !== me);
   persistOutbox();
-  void flushOutbox();
 }
 
 let flushing = false;
 export async function flushOutbox() {
-  if (flushing || !state.token || outbox.length === 0) return;
+  const me = ownerKey();
+  if (flushing || !state.token || !me) return;
   flushing = true;
   try {
-    while (outbox.length) {
-      const op = outbox[0];
+    for (;;) {
+      const op = outbox.find((o) => o.owner === me);
+      if (!op) break;
       try {
         if (op.kind === 'upsert') {
           const saved = await api<Session>('POST', '/api/sessions', op.body);
@@ -295,11 +345,16 @@ export async function flushOutbox() {
         }
       } catch (e) {
         const err = e as ApiError;
-        if (err.status === 0 || err.status >= 500 || err.status === 401) break; // try again later
-        console.warn('dropping rejected change', op, err.message); // 4xx: the server will never accept it
+        if (err.status === 0 || err.status >= 500 || err.status === 401 || err.status === 429) break; // try again later
+        // Any other 4xx: the server will never accept it. Keep it where it can be seen.
+        logEvent('sync', `server refused ${op.kind} ${op.id}: ${err.status} ${err.message}`);
+        rejected = rejected
+          .filter((r) => r.id !== op.id || r.owner !== op.owner)
+          .concat({ id: op.id, kind: op.kind, reason: err.message, at: Date.now(), body: op.kind === 'upsert' ? op.body : undefined, owner: op.owner })
+          .slice(-50);
       }
-      // only remove if it's still the same op (it may have been replaced while awaiting)
-      if (outbox[0] === op) outbox.shift();
+      // Remove it unless it was replaced by a newer change while uploading (then that one goes next).
+      outbox = outbox.filter((o) => o !== op);
     }
   } finally {
     flushing = false;

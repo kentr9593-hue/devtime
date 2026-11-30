@@ -13,9 +13,10 @@ import { refreshStatus as refreshClips, useClips } from '../clips';
 import { UNITY_PACKAGE_URL, useUnityStatus } from '../unity';
 import { checkNow, installUpdate, useUpdates } from '../updates';
 import { ACCENTS, DEFAULT_CLIP_HOTKEY, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
-import { currentProjectId, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
+import { api, currentProjectId, dismissRejected, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
 import { endForQuit, matchProject, projectWords, useTracker } from '../tracker';
 import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../ui';
+import { catInfo, dur } from '../util';
 
 /** Downloads the newest Windows installer and runs it (also used to update). */
 const WINDOWS_INSTALL = 'irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\\Devtime-setup.exe"; Start-Process "$env:TEMP\\Devtime-setup.exe"';
@@ -801,6 +802,23 @@ function ServerPage() {
             <RefreshCw size={14} /> Sync now
           </button>
         </Row>
+        {st.rejected.length > 0 && (
+          <>
+            <p className="err">The server refused {st.rejected.length === 1 ? 'this change' : `these ${st.rejected.length} changes`}, so {st.rejected.length === 1 ? 'it isn’t' : 'they aren’t'} saved:</p>
+            <ul className="desc">
+              {st.rejected.map((r) => (
+                <li key={r.id + r.at}>
+                  {r.kind === 'delete' ? 'Deleting a session' : r.body ? `${catInfo(r.body.category).label} session, ${new Date(r.body.start).toLocaleString()} (${dur((r.body.end ?? r.at) - r.body.start)})` : 'A session'}: {r.reason}
+                </li>
+              ))}
+            </ul>
+            <Row k="" sub="Add the time again in History if you still need it.">
+              <button className="btn" onClick={dismissRejected}>
+                Dismiss
+              </button>
+            </Row>
+          </>
+        )}
       </Panel>
       {isDesktop && (
         <Panel title="Host the server on this computer" right={<OnOff value={s.hostMode} onChange={(hostMode) => setSettings({ hostMode })} />}>
@@ -818,9 +836,16 @@ function ServerPage() {
               <Row k="Status" sub={host?.data_dir ? `Data: ${host.data_dir}` : undefined}>
                 <b className={host?.running ? 'ok' : 'err'}>{host?.running ? `Running on port ${host.port}` : (host?.error ?? 'Stopped')}</b>
               </Row>
-              <Row k="Address for friends" sub={tailscale ? 'Your Tailscale address — give this to Jacob.' : 'Install Tailscale on both computers to get an address that works from anywhere.'}>
-                {tailscale || host?.addresses[0] ? (
-                  <CopyCommand text={`http://${tailscale ?? host!.addresses[0]}:${s.hostPort}`} />
+              <Row
+                k="Address for friends"
+                sub={
+                  tailscale
+                    ? 'Your Tailscale address. Give this to your friends.'
+                    : 'Install Tailscale on both computers. For safety the server only accepts connections from this computer and over Tailscale, not from the Wi-Fi or local network.'
+                }
+              >
+                {tailscale ? (
+                  <CopyCommand text={`http://${tailscale}:${s.hostPort}`} />
                 ) : (
                   <code className="kbd">—</code>
                 )}
@@ -830,6 +855,7 @@ function ServerPage() {
           )}
         </Panel>
       )}
+      {st.user?.is_admin && st.online && <SignupsPanel />}
       {isDesktop && s.hostMode && <Backups onRestored={(h) => setHost(h)} />}
       {!s.hostMode && (
         <Panel title="Server address">
@@ -850,6 +876,44 @@ function ServerPage() {
         </Panel>
       )}
     </>
+  );
+}
+
+interface ServerSettings {
+  signups_open: boolean;
+  /** Started with --closed: the switch has no effect. */
+  signups_locked: boolean;
+  users: number;
+}
+
+/** The admin (the host's first account) decides whether new people can make accounts. */
+function SignupsPanel() {
+  const [srv, setSrv] = useState<ServerSettings | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    // Older servers don't have this setting: the panel just stays hidden.
+    api<ServerSettings>('GET', '/api/server').then(setSrv, () => setSrv(null));
+  }, []);
+  if (!srv) return null;
+  const change = (signups_open: boolean) =>
+    api<ServerSettings>('PATCH', '/api/server', { signups_open }).then(
+      (r) => {
+        setSrv(r);
+        setErr('');
+      },
+      (e) => setErr((e as Error).message),
+    );
+  return (
+    <Panel title="New accounts" right={<OnOff value={srv.signups_open && !srv.signups_locked} onChange={change} />}>
+      <p className="desc">
+        {srv.signups_locked
+          ? 'This server was started with --closed, so nobody else can sign up.'
+          : srv.signups_open
+            ? `Anyone who can reach this server can make an account (${srv.users} so far). Turn this off once your team has joined.`
+            : 'Sign-ups are closed. Turn this on while a new teammate makes their account, then turn it off again.'}
+      </p>
+      {err && <p className="err">{err}</p>}
+    </Panel>
   );
 }
 

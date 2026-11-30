@@ -13,7 +13,10 @@ REPO="${DEVTIME_REPO:-https://github.com/kentr9593-hue/devtime.git}"
 DIR="${DEVTIME_DIR:-$HOME/devtime}"
 BIN="$HOME/.local/bin"
 DOWNLOADS="${DEVTIME_DOWNLOAD_BASE:-https://github.com/kentr9593-hue/devtime/releases/latest/download}"
-RAW_SCRIPT="${DEVTIME_RAW_SCRIPT:-https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh}"
+# The updater uses the installer attached to the newest release, so work in progress on the main
+# branch never reaches anyone's Update button. Releases made before that change don't have one yet.
+RAW_SCRIPT="${DEVTIME_RAW_SCRIPT:-https://github.com/kentr9593-hue/devtime/releases/latest/download/install.sh}"
+RAW_SCRIPT_OLD="https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh"
 
 # Run from a temporary copy, so `git pull` can safely replace this file while it runs.
 if [ -z "${DEVTIME_INSTALLER_COPY:-}" ] && [ -f "${BASH_SOURCE[0]:-}" ]; then
@@ -281,7 +284,7 @@ install_updater() {
   cat >"$BIN/devtime-update" <<EOF
 #!/usr/bin/env bash
 # Updates Devtime to the newest version.  devtime-update --source  builds from ~/devtime instead.
-curl -fsSL "$RAW_SCRIPT" | bash -s -- "\$@"
+{ curl -fsSL "$RAW_SCRIPT" || curl -fsSL "$RAW_SCRIPT_OLD"; } | bash -s -- "\$@"
 EOF
   chmod +x "$BIN/devtime-update"
 }
@@ -341,6 +344,20 @@ release_asset() {
   fi
 }
 
+# Check a download against the release's SHA256SUMS.txt. Stops if it doesn't match.
+verify_download() {
+  local file="$1" name="$2" sums want got
+  sums="$(dirname "$file")/SHA256SUMS.txt"
+  if ! curl -fsSL "$DOWNLOADS/SHA256SUMS.txt" -o "$sums" 2>/dev/null; then
+    warn "This release has no checksum list, so the download couldn't be double-checked."
+    return 0
+  fi
+  want="$(awk -v f="$name" '$2 == f || $2 == "*" f { print $1 }' "$sums")"
+  [ -n "$want" ] || die "The release's checksum list doesn't include $name. Nothing was installed."
+  if have sha256sum; then got="$(sha256sum "$file" | awk '{ print $1 }')"; else got="$(shasum -a 256 "$file" | awk '{ print $1 }')"; fi
+  [ "$want" = "$got" ] || die "The download doesn't match its checksum (it's damaged or was changed). Nothing was installed. Try again later."
+}
+
 # Returns 1 if there's no finished app to download (no release yet, or an unsupported CPU).
 install_prebuilt() {
   local asset work version
@@ -351,6 +368,7 @@ install_prebuilt() {
 
   say "Downloading the newest Devtime"
   curl -fL --progress-bar "$DOWNLOADS/$asset" -o "$work/$asset" || { rm -rf "$work"; return 1; }
+  verify_download "$work/$asset" "$asset"
 
   mkdir -p "$BIN"
   NEW_PATH=0

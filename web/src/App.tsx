@@ -171,6 +171,11 @@ export default function App() {
               {st.online ? (st.pending ? `Syncing ${st.pending}…` : 'Synced') : `Offline${st.pending ? ` · ${st.pending} waiting` : ''}`}
             </span>
           )}
+          {st.token && st.rejected.length > 0 && (
+            <span title="The server refused some changes. See Settings → Server." style={{ color: 'var(--danger)' }}>
+              {st.rejected.length} not saved
+            </span>
+          )}
           <span className="zoom">
             <button onClick={() => setSettings({ uiScale: Math.max(0.7, +(s.uiScale - 0.05).toFixed(2)) })}>−</button>
             {Math.round(s.uiScale * 100)}%
