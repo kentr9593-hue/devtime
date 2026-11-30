@@ -116,11 +116,16 @@ pub async fn clip_post(app: AppHandle, server: String, token: String, project: S
     if bytes.len() > 10 * 1024 * 1024 {
         return Err("the clip is over Discord's 10 MB limit; trim it or export a GIF first".into());
     }
+    post_file(bytes, &file, &server, &token, &project, &message).await
+}
+
+/// Send a file to the project's Discord channel through the Devtime server (which holds the webhook link).
+async fn post_file(bytes: Vec<u8>, name: &str, server: &str, token: &str, project: &str, message: &str) -> Result<(), String> {
     let url = format!("{}/api/projects/{}/discord/file", server.trim_end_matches('/'), project);
     let res = system::HTTP
         .post(url)
         .bearer_auth(token)
-        .query(&[("name", file.as_str()), ("message", message.as_str())])
+        .query(&[("name", name), ("message", message)])
         .header("Content-Type", "application/octet-stream")
         .body(bytes)
         .timeout(Duration::from_secs(180))
@@ -134,4 +139,65 @@ pub async fn clip_post(app: AppHandle, server: String, token: String, project: S
     let body = res.text().await.unwrap_or_default();
     let msg = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from));
     Err(msg.unwrap_or_else(|| format!("the server answered {status}")))
+}
+
+// ---------- stats cards ----------
+pub(crate) fn cards_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    data_dir(app).map(|d| d.join("cards")).ok_or_else(|| "no app data folder".into())
+}
+
+/// A card file name we made: "card-<name>.png" with a plain name.
+fn card_file(name: &str) -> Result<String, String> {
+    let name = name.strip_prefix("card-").unwrap_or(name).strip_suffix(".png").unwrap_or(name);
+    if name.is_empty() || name.len() > 60 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("bad card name".into());
+    }
+    Ok(format!("card-{name}.png"))
+}
+
+/// Save a stats card (PNG, base64) to <app data>/cards. Returns the file name.
+#[tauri::command]
+pub fn card_save(app: AppHandle, name: String, png_base64: String) -> Result<String, String> {
+    use base64::Engine;
+    let file = card_file(&name)?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(png_base64.trim()).map_err(|e| format!("bad picture: {e}"))?;
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err("that isn't a PNG".into());
+    }
+    let root = cards_root(&app)?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    std::fs::write(root.join(&file), bytes).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+/// Open the cards folder, or one card, with the system's default app.
+#[tauri::command]
+pub fn card_open(app: AppHandle, file: Option<String>) -> Result<(), String> {
+    let root = cards_root(&app)?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    match file {
+        Some(f) => system::open_path(&root.join(card_file(&f)?)),
+        None => system::open_path(&root),
+    }
+}
+
+/// Post a saved card to the project's Discord channel.
+#[tauri::command]
+pub async fn card_post(app: AppHandle, server: String, token: String, project: String, file: String, message: String) -> Result<(), String> {
+    let file = card_file(&file)?;
+    let bytes = std::fs::read(cards_root(&app)?.join(&file)).map_err(|_| "that card doesn't exist anymore".to_string())?;
+    post_file(bytes, &file, &server, &token, &project, &message).await
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn card_names_stay_in_the_cards_folder() {
+        assert_eq!(super::card_file("week-square-2026-11-30").unwrap(), "card-week-square-2026-11-30.png");
+        assert_eq!(super::card_file("card-week-square-2026-11-30.png").unwrap(), "card-week-square-2026-11-30.png");
+        assert!(super::card_file("../../etc/passwd").is_err());
+        assert!(super::card_file("a/b").is_err());
+        assert!(super::card_file("").is_err());
+        assert!(super::card_file(&"x".repeat(61)).is_err());
+    }
 }

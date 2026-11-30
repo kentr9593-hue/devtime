@@ -13,6 +13,8 @@ import { BestsPanel } from './stats/BestsPanel';
 import { GoalsPanel } from './stats/GoalsPanel';
 import { TakeCarePanel } from './stats/TakeCarePanel';
 import { WrappedView } from './Wrapped';
+import { ShareCard } from './ShareCard';
+import type { WrappedData } from '../wrapped';
 import { showWrappedBanner } from '../wrapped';
 import { getSettings, setSettings, useSettings } from '../settings';
 
@@ -25,6 +27,7 @@ export function StatsView() {
   const [who, setWho] = useState('me');
   const settings = useSettings();
   const [wrapped, setWrapped] = useState<number | null>(null);
+  const [share, setShare] = useState<{ wrapped: WrappedData | null; year: boolean } | null>(null);
   const banner = showWrappedBanner(now, settings.wrappedDismissed);
   // This year and the four before it (a year with nothing tracked shows "Nothing yet").
   const years = Array.from({ length: 5 }, (_, i) => new Date(now).getFullYear() - i);
@@ -82,6 +85,9 @@ export function StatsView() {
           ]}
         />
         <span className="row" style={{ gap: 8 }}>
+          <button className="btn" onClick={() => setShare({ wrapped: null, year: false })} title="A picture of your stats to post">
+            Share
+          </button>
           <select className="field" title="Wrapped: your year in review" value="" onChange={(e) => e.target.value && setWrapped(Number(e.target.value))}>
             <option value="">🎁 Wrapped…</option>
             {years.map((y) => (
@@ -108,7 +114,17 @@ export function StatsView() {
           </span>
         </div>
       )}
-      {wrapped !== null && <WrappedView year={wrapped} onClose={() => setWrapped(null)} />}
+      {wrapped !== null && (
+        <WrappedView
+          year={wrapped}
+          onClose={() => setWrapped(null)}
+          onShare={(w) => {
+            setWrapped(null);
+            setShare({ wrapped: w, year: true });
+          }}
+        />
+      )}
+      {share && <ShareCard initial={share.year ? 'year' : 'week'} wrapped={share.wrapped} onClose={() => setShare(null)} />}
 
       <div className="kpis">
         <Kpi v={`${hours(total)}h`} l="Total" />

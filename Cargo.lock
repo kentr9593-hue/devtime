@@ -848,6 +848,7 @@ name = "devtime"
 version = "0.2.9"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "devtime-server",
  "if-addrs",
  "reqwest 0.12.28",

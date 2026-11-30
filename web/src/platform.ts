@@ -322,3 +322,19 @@ export async function onUnity(cb: (e: any) => void) {
   const { listen } = await import('@tauri-apps/api/event');
   await listen<any>('unity', (e) => cb(e.payload));
 }
+
+// ---------- stats cards ----------
+/** Save a card PNG to <app data>/cards (desktop). Returns the file name. */
+export const cardSave = (name: string, pngBase64: string) => invoke<string>('card_save', { name, pngBase64 });
+export const cardOpen = (file?: string) => invoke<void>('card_open', { file: file ?? null });
+export const cardPost = (server: string, token: string, project: string, file: string, message: string) => invoke<void>('card_post', { server, token, project, file, message });
+
+/** Browser version: send a file to the project's Discord channel through the server. */
+export async function uploadFile(server: string, token: string, project: string, name: string, blob: Blob, message: string) {
+  const q = new URLSearchParams({ name, message });
+  const res = await fetch(`${server}/api/projects/${project}/discord/file?${q}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' }, body: blob });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.error ?? `the server answered ${res.status}`);
+  }
+}
