@@ -304,7 +304,9 @@ mod tests {
         let before = calls().lock().unwrap()["1"];
         let n = poll_steam(&s).await;
         assert_eq!(n, 2, "later rounds only fetch yesterday and today again");
-        assert_eq!(calls().lock().unwrap()["1"] - before, 2);
+        // Read first, then check: a failed check while holding the lock would break the fake for every test.
+        let after = calls().lock().unwrap()["1"];
+        assert_eq!(after - before, 2);
         assert_eq!(wishlist_total(&s.db.lock().unwrap(), "p"), 11 * 3, "re-fetching doesn't double count");
     }
 
@@ -335,7 +337,8 @@ mod tests {
         let fives = (0..=10).filter(|i| crate::backup::civil_date(today() - i).ends_with('5')).count() as i64;
         assert_eq!(total, (11 - fives) * 2, "empty days count as zero, missing fields as zero");
 
-        let bad = state_with("1", "bad0456789ABCDEF0123456789ABCDEF", "badkey");
+        // Its own app id: the fake counts requests per app, and sharing one with another test skews its count.
+        let bad = state_with("4", "bad0456789ABCDEF0123456789ABCDEF", "badkey");
         poll_steam(&bad).await;
         assert_eq!(rows(&bad), 0);
         let status: String = bad.db.lock().unwrap().query_row("SELECT steam_status FROM projects", [], |r| r.get(0)).unwrap();
