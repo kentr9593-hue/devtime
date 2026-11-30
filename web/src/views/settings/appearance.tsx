@@ -11,7 +11,7 @@ function Tools() {
   const s = useSettings();
   return (
     <Panel title="Tools shown">
-      {FEATURES.filter((f) => f.id !== 'screenTime').map((f) => (
+      {FEATURES.map((f) => (
         <Row key={f.id} k={f.label}>
           <OnOff value={featureOn(s, f.id)} onChange={(on) => setSettings({ features: { ...s.features, [f.id]: on } })} />
         </Row>

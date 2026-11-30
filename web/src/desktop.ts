@@ -3,6 +3,7 @@ import { w } from './words';
 import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
 import { featureOn, getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
 import { dropMarker, startMarkers } from './markers';
+import { startScreenTime } from './screentime';
 import { getClips, saveClip, subscribeClips } from './clips';
 import { checkGoalHits } from './goals';
 import { checkBurnoutNotify } from './burnoutWatch';
@@ -177,6 +178,7 @@ export function startDesktop() {
   pushTray();
   void onTrayAction((a) => void handleAction(a));
   startMarkers();
+  startScreenTime();
 
   void platformInfo().then((info) => {
     os = info.os;

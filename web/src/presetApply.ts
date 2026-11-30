@@ -1,5 +1,6 @@
 // Give a project a preset: names on the host, starter apps and visible tools on this computer.
 import { mergeRules, PRESETS, type PresetId } from './presets';
+import { SCHOOL_DISTRACTIONS } from './screentime';
 import { getSettings, setSettings } from './settings';
 import { getState, mutate } from './store';
 
@@ -11,5 +12,8 @@ export async function applyPreset(projectId: string, preset: PresetId): Promise<
   // (they belonged to the old preset); choosing the same preset keeps them.
   if (owner && project.preset !== undefined && project.preset !== preset) await mutate('PATCH', `/api/projects/${projectId}`, { preset, category_labels: {} });
   const p = PRESETS[preset];
-  setSettings({ focusRules: mergeRules(getSettings().focusRules, p.rules), features: { ...p.features } });
+  const s = getSettings();
+  // School starts with the usual distractions marked (screen time page); yours are kept.
+  const distracting = preset === 'school' && !s.distracting.length ? [...SCHOOL_DISTRACTIONS] : s.distracting;
+  setSettings({ focusRules: mergeRules(s.focusRules, p.rules), features: { ...p.features }, distracting });
 }

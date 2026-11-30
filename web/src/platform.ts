@@ -399,3 +399,12 @@ export async function closeThisWindow() {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   await getCurrentWindow().close();
 }
+
+// ---------- screen time ----------
+export interface ScreenDay {
+  day: string;
+  apps: Record<string, number>;
+}
+export const screentimeSet = (on: boolean, tzOffsetMin: number, keepDays: number) => invoke<void>('screentime_set', { on, tzOffsetMin, keepDays });
+export const screentimeDays = (from: string, to: string) => invoke<ScreenDay[]>('screentime_days', { from, to });
+export const screentimeClear = () => invoke<void>('screentime_clear');

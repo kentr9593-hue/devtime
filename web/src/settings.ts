@@ -86,6 +86,10 @@ export interface Settings {
   presetChosen: boolean;
   /** Count time per app, all day (this computer only). */
   screenTime: boolean;
+  /** Screen time: apps that count as distracting, daily limits per app (minutes), days of history. */
+  distracting: string[];
+  appLimits: Record<string, number>;
+  screenTimeKeepDays: number;
   /** Recording markers. */
   markerHotkey: string;
   markerNoteHotkey: string;
@@ -191,6 +195,9 @@ const defaults: Settings = {
   features: {},
   presetChosen: false,
   screenTime: false,
+  distracting: [],
+  appLimits: {},
+  screenTimeKeepDays: 90,
   markerHotkey: 'CmdOrCtrl+Alt+M',
   markerNoteHotkey: 'CmdOrCtrl+Alt+Shift+M',
   markerScreenshots: false,
