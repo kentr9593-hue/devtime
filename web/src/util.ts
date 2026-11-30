@@ -33,6 +33,12 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** The category of the first rule whose text is in the app's name (capitals don't matter). */
+export function categoryFor(app: string, rules: { match: string; category: Category }[]): Category | null {
+  const a = app.toLowerCase();
+  return rules.find((r) => r.match.trim() && a.includes(r.match.trim().toLowerCase()))?.category ?? null;
+}
+
 export function catColor(c: string) {
   const light = document.documentElement.dataset.theme === 'light';
   const i = catInfo(c);

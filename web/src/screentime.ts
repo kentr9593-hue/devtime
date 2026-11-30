@@ -1,8 +1,8 @@
 // Screen time: telling the desktop app to count, adding the numbers up, and daily limits.
 // All of it stays on this computer.
-import { isDesktop, notify, screentimeDays, screentimeSet } from './platform';
-import { featureOn, getSettings, subscribeSettings } from './settings';
-import { dur, loadRaw, save } from './util';
+import { isDesktop, notify, screentimeDays, screentimeSet, type ScreenDay } from './platform';
+import { featureOn, getSettings, subscribeSettings, type FocusRule } from './settings';
+import { categoryFor, dur, loadRaw, save, type Category } from './util';
 
 /** Apps the School preset starts with as distracting (matched without capitals). */
 export const SCHOOL_DISTRACTIONS = ['discord', 'steam', 'steamwebhelper', 'telegram', 'whatsapp', 'tiktok', 'youtube', 'netflix', 'spotify', 'twitch', 'minecraft', 'roblox'];
@@ -19,6 +19,37 @@ export function splitDay(day: { apps: Record<string, number> }, distracting: str
   const rest = all.slice(15).reduce((a, x) => a + x.ms, 0);
   if (rest) top.push({ app: 'Other', ms: rest, distracting: false });
   return { total, focused: total - bad, distracting: bad, top };
+}
+
+export type Parts = Partial<Record<Category, number>>;
+
+export function byCategory(apps: Record<string, number>, rules: FocusRule[]): Parts {
+  const parts: Parts = {};
+  for (const [app, ms] of Object.entries(apps)) {
+    const c = categoryFor(app, rules) ?? 'other';
+    parts[c] = (parts[c] ?? 0) + ms;
+  }
+  return parts;
+}
+
+export const sum = (x: Record<string, number | undefined>) => Object.values(x).reduce<number>((a, v) => a + (v ?? 0), 0);
+
+/** `days` is 14 days, oldest first. Averages count only days with something on them. */
+export function weekSummary(days: { apps: Record<string, number> }[]) {
+  const mean = (list: { apps: Record<string, number> }[]) => {
+    const totals = list.map((d) => sum(d.apps)).filter((t) => t > 0);
+    return totals.length ? totals.reduce((a, t) => a + t, 0) / totals.length : 0;
+  };
+  const average = mean(days.slice(-7));
+  const before = mean(days.slice(-14, -7));
+  return { average, change: average && before ? Math.round(((average - before) / before) * 100) : null };
+}
+
+/** 24 hours of category totals, or null for a day with no hours saved. */
+export function hourBars(day: { hours?: ScreenDay['hours'] }, rules: FocusRule[]): Parts[] | null {
+  const hours = day.hours;
+  if (!hours || !Object.keys(hours).length) return null;
+  return Array.from({ length: 24 }, (_, h) => byCategory(hours[h] ?? {}, rules));
 }
 
 /** Apps that have reached their daily limit (minutes; 0 = none). */

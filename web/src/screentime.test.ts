@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./platform', () => ({ isDesktop: false, notify: vi.fn(), screentimeSet: vi.fn(), screentimeDays: vi.fn() }));
 vi.mock('./settings', () => ({ getSettings: () => ({}), subscribeSettings: () => () => {}, featureOn: () => true }));
-const { isDistracting, overLimits, splitDay } = await import('./screentime');
+const { byCategory, hourBars, isDistracting, overLimits, splitDay, weekSummary } = await import('./screentime');
 
 const H = 3_600_000;
 
@@ -27,5 +27,30 @@ describe('screen time', () => {
     expect(overLimits({ apps: { Discord: 61 * 60_000, Unity: 5 * H } }, { discord: 60, Steam: 30 })).toEqual(['Discord']);
     expect(overLimits({ apps: { Discord: 59 * 60_000 } }, { discord: 60 })).toEqual([]);
     expect(overLimits({ apps: { Discord: H } }, { discord: 0 })).toEqual([]);
+  });
+});
+
+const rules = [{ match: 'unity', category: 'code' as const }, { match: '  ', category: 'art' as const }];
+const day = (ms: number) => ({ apps: (ms ? { a: ms } : {}) as Record<string, number> });
+
+describe('screen time graphs', () => {
+  it('adds apps up by category; unmatched and blank rules give other', () => {
+    expect(byCategory({ UnityHub: H, Unity: H, firefox: H }, rules)).toEqual({ code: 2 * H, other: H });
+  });
+  it('averages counted days and compares with the week before', () => {
+    const days = [...Array(7).fill(day(4 * H)), ...Array(5).fill(day(0)), day(2 * H), day(4 * H)];
+    expect(weekSummary(days)).toEqual({ average: 3 * H, change: -25 });
+  });
+  it('has no change with nothing to compare', () => {
+    expect(weekSummary([...Array(7).fill(day(0)), ...Array(7).fill(day(H))])).toEqual({ average: H, change: null });
+    expect(weekSummary(Array(14).fill(day(0)))).toEqual({ average: 0, change: null });
+  });
+  it('makes 24 hour bars, or none for old days', () => {
+    expect(hourBars({}, rules)).toBeNull();
+    expect(hourBars({ hours: {} }, rules)).toBeNull();
+    const bars = hourBars({ hours: { '9': { Unity: 1000 } } }, rules)!;
+    expect(bars).toHaveLength(24);
+    expect(bars[9]).toEqual({ code: 1000 });
+    expect(bars[0]).toEqual({});
   });
 });

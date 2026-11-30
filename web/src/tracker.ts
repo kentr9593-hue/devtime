@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { activeApp, gitBranch, idleSeconds, isDesktop, setTrayTitle, showWindow } from './platform';
 import { getSettings, setSettings } from './settings';
 import { currentProjectId, getState, putSession, refresh, removeSession, type Task } from './store';
-import { catInfo, clock, loadRaw, MIN, save, uid, type Category, type Session } from './util';
+import { catInfo, clock, loadRaw, MIN, save, uid, type Category, type Session, categoryFor } from './util';
 
 export interface Template {
   taskId: string | null;
@@ -414,12 +414,7 @@ export function addWorkedOn(items: string[]) {
 }
 
 export function matchRule(app: string | null): Category | null {
-  if (!app) return null;
-  const a = app.toLowerCase();
-  for (const r of getSettings().focusRules) {
-    if (r.match.trim() && a.includes(r.match.trim().toLowerCase())) return r.category;
-  }
-  return null;
+  return app ? categoryFor(app, getSettings().focusRules) : null;
 }
 
 // ---------- the loop ----------

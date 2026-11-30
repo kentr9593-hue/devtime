@@ -407,6 +407,8 @@ export async function closeThisWindow() {
 export interface ScreenDay {
   day: string;
   apps: Record<string, number>;
+  /** Hour of the day ("0" to "23") → apps. Empty for days counted before hours were saved. */
+  hours?: Record<string, Record<string, number>>;
 }
 export const screentimeSet = (on: boolean, tzOffsetMin: number, keepDays: number) => invoke<void>('screentime_set', { on, tzOffsetMin, keepDays });
 export const screentimeDays = (from: string, to: string) => invoke<ScreenDay[]>('screentime_days', { from, to });
