@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Devtime installer and updater (macOS + Linux).
+# Devtime installer and updater (macOS + Linux). Windows uses Devtime-setup.exe from the Releases page.
 #
 # First install:   curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash
-# Update later:    devtime-update        (same as: bash ~/devtime/scripts/install.sh)
+# Update later:    devtime-update
+# Build yourself:  devtime-update --source     (builds the code in ~/devtime, e.g. to test your own changes)
 #
-# It installs what's missing (system packages, Rust, Node.js), downloads or updates the code
-# with git, builds the app and installs it. Your tracked time is stored elsewhere and is never touched.
+# By default it downloads the finished app that GitHub built for the newest release (a few seconds).
+# If there's no download for this computer, it installs what's missing (system packages, Rust,
+# Node.js), gets the code with git and builds it. Your tracked time is stored elsewhere and is never touched.
 
 REPO="${DEVTIME_REPO:-https://github.com/kentr9593-hue/devtime.git}"
 DIR="${DEVTIME_DIR:-$HOME/devtime}"
 BIN="$HOME/.local/bin"
+DOWNLOADS="${DEVTIME_DOWNLOAD_BASE:-https://github.com/kentr9593-hue/devtime/releases/latest/download}"
+RAW_SCRIPT="${DEVTIME_RAW_SCRIPT:-https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh}"
 
 # Run from a temporary copy, so `git pull` can safely replace this file while it runs.
 if [ -z "${DEVTIME_INSTALLER_COPY:-}" ] && [ -f "${BASH_SOURCE[0]:-}" ]; then
@@ -21,6 +25,7 @@ fi
 set -euo pipefail
 
 OS="$(uname -s)"
+ARCH="$(uname -m)"
 if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=''; G=''; Y=''; R=''; N=''; fi
 say() { printf '\n%s==> %s%s\n' "$G$B" "$*" "$N"; }
 warn() { printf '%sNote: %s%s\n' "$Y" "$*" "$N"; }
@@ -84,6 +89,53 @@ linux_deps() {
       ;;
     *)
       warn "I don't know this Linux ($id). Make sure these are installed: git, a C compiler, webkit2gtk-4.1, libappindicator-gtk3, librsvg, openssl, xdotool."
+      ;;
+  esac
+}
+
+# Libraries the finished (downloaded) app needs. Much smaller than the build packages.
+linux_runtime_deps() {
+  local id="" like=""
+  if [ -r /etc/os-release ]; then
+    id="$(. /etc/os-release && echo "${ID:-}")"
+    like="$(. /etc/os-release && echo "${ID_LIKE:-}")"
+  fi
+  local x11=0
+  [ -z "${WAYLAND_DISPLAY:-}" ] && [ -n "${DISPLAY:-}" ] && x11=1
+
+  case " $id $like " in
+    *" arch "*)
+      local pkgs=(webkit2gtk-4.1 libappindicator-gtk3 librsvg xdotool)
+      [ "$x11" = 1 ] && pkgs+=(xprintidle)
+      local missing
+      missing="$(pacman -T "${pkgs[@]}" 2>/dev/null || true)"
+      if [ -n "$missing" ]; then
+        say "Installing libraries Devtime uses (asks for your password): $(echo $missing)"
+        # shellcheck disable=SC2086
+        sudo pacman -S --needed --noconfirm $missing </dev/null
+      fi
+      ;;
+    *" debian "* | *" ubuntu "*)
+      local pkgs=(libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-common libxdo3 xdotool xprintidle)
+      local missing=() p
+      for p in "${pkgs[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
+      if [ "${#missing[@]}" -gt 0 ]; then
+        say "Installing libraries Devtime uses (asks for your password): ${missing[*]}"
+        sudo apt-get update </dev/null
+        sudo apt-get install -y "${missing[@]}" </dev/null
+      fi
+      ;;
+    *" fedora "* | *" rhel "*)
+      local pkgs=(webkit2gtk4.1 libappindicator-gtk3 librsvg2 libxdo xdotool)
+      local missing=() p
+      for p in "${pkgs[@]}"; do rpm -q "$p" >/dev/null 2>&1 || missing+=("$p"); done
+      if [ "${#missing[@]}" -gt 0 ]; then
+        say "Installing libraries Devtime uses (asks for your password): ${missing[*]}"
+        sudo dnf install -y "${missing[@]}" </dev/null
+      fi
+      ;;
+    *)
+      warn "I don't know this Linux ($id). Make sure these are installed: webkit2gtk-4.1, libappindicator-gtk3, librsvg, xdotool."
       ;;
   esac
 }
@@ -191,24 +243,44 @@ build_and_install() {
     say "Building the app (first time takes 5-10 minutes, updates are faster)"
     npx tauri build --bundles app </dev/null
     say "Installing to Applications"
-    osascript -e 'quit app "Devtime"' >/dev/null 2>&1 || true
-    sleep 2
+    stop_running_app
     rm -rf /Applications/Devtime.app
     cp -R target/release/bundle/macos/Devtime.app /Applications/
     ln -sf /Applications/Devtime.app/Contents/MacOS/devtime "$BIN/devtime"
-    ln -sf "$DIR/scripts/install.sh" "$BIN/devtime-update"
+    install_updater
     add_to_path
-    open /Applications/Devtime.app
+    open_app
   else
     say "Building the app (first time takes 5-15 minutes, updates are faster)"
     npx tauri build --no-bundle </dev/null
     say "Installing"
-    pkill -x devtime >/dev/null 2>&1 && sleep 1 || true
+    stop_running_app
     install -m755 target/release/devtime "$BIN/devtime"
-    ln -sf "$DIR/scripts/install.sh" "$BIN/devtime-update"
-    mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/128x128/apps"
-    cp src-tauri/icons/128x128.png "$HOME/.local/share/icons/hicolor/128x128/apps/devtime.png"
-    cat >"$HOME/.local/share/applications/devtime.desktop" <<EOF
+    linux_desktop_entry src-tauri/icons/128x128.png
+    install_updater
+    add_to_path
+    open_app
+  fi
+  finish "$version"
+}
+
+# ---------------------------------------------------------------- shared install steps
+# `devtime-update`: a small script that always runs the newest installer from GitHub.
+install_updater() {
+  mkdir -p "$BIN"
+  rm -f "$BIN/devtime-update" # older versions made this a link into ~/devtime; don't write through it
+  cat >"$BIN/devtime-update" <<EOF
+#!/usr/bin/env bash
+# Updates Devtime to the newest version.  devtime-update --source  builds from ~/devtime instead.
+curl -fsSL "$RAW_SCRIPT" | bash -s -- "\$@"
+EOF
+  chmod +x "$BIN/devtime-update"
+}
+
+linux_desktop_entry() {
+  mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/128x128/apps"
+  cp "$1" "$HOME/.local/share/icons/hicolor/128x128/apps/devtime.png"
+  cat >"$HOME/.local/share/applications/devtime.desktop" <<EOF
 [Desktop Entry]
 Name=Devtime
 Comment=Track time spent on your game
@@ -219,42 +291,119 @@ Type=Application
 Categories=Development;
 StartupWMClass=devtime
 EOF
-    have update-desktop-database && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
-    add_to_path
-    if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-      (setsid "$BIN/devtime" >/dev/null 2>&1 </dev/null &) || true
-    else
-      OPENED=0
-    fi
-  fi
+  have update-desktop-database && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+}
 
+stop_running_app() {
+  if [ "$OS" = Darwin ]; then
+    osascript -e 'quit app "Devtime"' >/dev/null 2>&1 && sleep 2 || true
+  else
+    pkill -x devtime >/dev/null 2>&1 && sleep 1 || true
+  fi
+}
+
+open_app() {
+  if [ "$OS" = Darwin ]; then
+    open /Applications/Devtime.app
+  elif [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+    (setsid "$BIN/devtime" >/dev/null 2>&1 </dev/null &) || true
+  else
+    OPENED=0
+  fi
+}
+
+finish() {
+  local version="$1"
   if [ "${OPENED:-1}" = 1 ]; then say "Done! Devtime $version is installed and open."; else say "Done! Devtime $version is installed. Open it from your app launcher or by running: devtime"; fi
   if [ "$NEW_PATH" = 1 ]; then
     warn "Open a new Terminal window before using the 'devtime' and 'devtime-update' commands."
   fi
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && ! grep -qs 'devtime --toggle' "$HOME/.config/hypr/hyprland.conf"; then
-    warn "You're on Hyprland: see 'Hyprland setup' in the README to add the start/stop key and start Devtime at login."
+    warn "You're on Hyprland: open Devtime, go to Settings → Tracking, and copy the one-line command there. It adds the start/stop key and starts Devtime at login."
   fi
   echo "To update later, run:  devtime-update"
 }
 
-main() {
-  if [ "${1:-}" != "--build" ]; then
-    case "$OS" in
-      Darwin) mac_deps ;;
-      Linux) linux_deps ;;
-      *) die "This script is for macOS and Linux. Windows support is coming later." ;;
-    esac
-    have git || die "git is missing."
-    get_code
-    # Continue with the build steps from the version we just downloaded.
-    exec env -u DEVTIME_INSTALLER_COPY bash "$DIR/scripts/install.sh" --build
+# ---------------------------------------------------------------- prebuilt download (default)
+release_asset() {
+  if [ "$OS" = Darwin ]; then echo devtime-macos-universal.zip
+  elif [ "$OS" = Linux ] && [ "$ARCH" = x86_64 ]; then echo devtime-linux-x86_64.tar.gz
+  else echo ""
   fi
-  load_tools
-  install_rust
-  install_node
-  load_tools
-  build_and_install
+}
+
+# Returns 1 if there's no finished app to download (no release yet, or an unsupported CPU).
+install_prebuilt() {
+  local asset work version
+  asset="$(release_asset)"
+  [ -n "$asset" ] || return 1
+  curl -fsIL "$DOWNLOADS/$asset" >/dev/null 2>&1 || return 1
+  work="$(mktemp -d "${TMPDIR:-/tmp}/devtime-dl.XXXXXX")"
+
+  say "Downloading the newest Devtime"
+  curl -fL --progress-bar "$DOWNLOADS/$asset" -o "$work/$asset" || { rm -rf "$work"; return 1; }
+
+  mkdir -p "$BIN"
+  NEW_PATH=0
+  if [ "$OS" = Darwin ]; then
+    ditto -x -k "$work/$asset" "$work/app"
+    [ -d "$work/app/Devtime.app" ] || die "The download didn't contain Devtime.app."
+    version="$(defaults read "$work/app/Devtime.app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo '?')"
+    say "Installing to Applications"
+    stop_running_app
+    rm -rf /Applications/Devtime.app
+    ditto "$work/app/Devtime.app" /Applications/Devtime.app
+    xattr -dr com.apple.quarantine /Applications/Devtime.app 2>/dev/null || true
+    ln -sf /Applications/Devtime.app/Contents/MacOS/devtime "$BIN/devtime"
+  else
+    linux_runtime_deps
+    tar -xzf "$work/$asset" -C "$work"
+    [ -x "$work/devtime/devtime" ] || die "The download didn't contain the Devtime app."
+    version="$(cat "$work/devtime/VERSION" 2>/dev/null || echo '?')"
+    say "Installing"
+    stop_running_app
+    install -m755 "$work/devtime/devtime" "$BIN/devtime"
+    linux_desktop_entry "$work/devtime/devtime.png"
+  fi
+  install_updater
+  add_to_path
+  rm -rf "$work"
+  open_app
+  finish "$version"
+}
+
+# Build from the source code: system packages, git checkout, then the --build steps.
+source_install() {
+  case "$OS" in
+    Darwin) mac_deps ;;
+    Linux) linux_deps ;;
+  esac
+  have git || die "git is missing."
+  get_code
+  # Continue with the build steps from the version we just downloaded.
+  exec env -u DEVTIME_INSTALLER_COPY bash "$DIR/scripts/install.sh" --build
+}
+
+main() {
+  case "$OS" in
+    Darwin | Linux) ;;
+    *) die "This script is for macOS and Linux. On Windows, download Devtime-setup.exe from https://github.com/kentr9593-hue/devtime/releases" ;;
+  esac
+  case "${1:-}" in
+    --build)
+      load_tools
+      install_rust
+      install_node
+      load_tools
+      build_and_install
+      ;;
+    --source) source_install ;;
+    *)
+      install_prebuilt && return
+      warn "There's no ready-made download for this computer yet, so I'll build Devtime from its source code instead (10-20 minutes the first time)."
+      source_install
+      ;;
+  esac
 }
 
 main "$@"

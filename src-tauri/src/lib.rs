@@ -58,6 +58,60 @@ struct PlatformInfo {
     /// Linux desktop session type, used to explain hotkey limits.
     wayland: bool,
     hyprland: bool,
+    /// Linux family for picking install commands: "arch", "debian", "fedora" or "" (unknown / not Linux).
+    distro: String,
+    /// Helper programs this computer needs but doesn't have ("xprintidle", "xdotool", "notifications").
+    missing: Vec<String>,
+    /// Whether the Tailscale command-line tool / app is installed.
+    tailscale: bool,
+}
+
+fn on_path(name: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file() || d.join(format!("{name}.exe")).is_file()))
+}
+
+fn linux_distro() -> String {
+    let text = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim_matches('"').to_lowercase()).unwrap_or_default();
+    let ids = format!(" {} {} ", field("ID="), field("ID_LIKE="));
+    for (family, names) in [("arch", &["arch"][..]), ("debian", &["debian", "ubuntu"][..]), ("fedora", &["fedora", "rhel"][..])] {
+        if names.iter().any(|n| ids.contains(&format!(" {n} "))) {
+            return family.into();
+        }
+    }
+    String::new()
+}
+
+fn missing_helpers() -> Vec<String> {
+    let mut missing = Vec::new();
+    if cfg!(target_os = "linux") {
+        let x11 = std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some();
+        if x11 && !on_path("xprintidle") {
+            missing.push("xprintidle".into());
+        }
+        if x11 && !on_path("xdotool") {
+            missing.push("xdotool".into());
+        }
+        // Pop-up notifications need a notification service (GNOME/KDE have one; Hyprland doesn't by default).
+        if on_path("busctl") {
+            let ok = std::process::Command::new("busctl")
+                .args(["--user", "status", "org.freedesktop.Notifications"])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if !ok {
+                missing.push("notifications".into());
+            }
+        }
+    }
+    missing
+}
+
+fn tailscale_installed() -> bool {
+    on_path("tailscale")
+        || (cfg!(target_os = "macos") && std::path::Path::new("/Applications/Tailscale.app").exists())
+        || (cfg!(target_os = "windows") && std::path::Path::new(r"C:\Program Files\Tailscale\tailscale.exe").exists())
 }
 
 #[tauri::command]
@@ -69,7 +123,28 @@ fn platform_info(app: AppHandle) -> PlatformInfo {
         version: app.package_info().version.to_string(),
         wayland: cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some(),
         hyprland: cfg!(target_os = "linux") && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some(),
+        distro: if cfg!(target_os = "linux") { linux_distro() } else { String::new() },
+        missing: missing_helpers(),
+        tailscale: tailscale_installed(),
     }
+}
+
+/// Open an https link (official download pages etc.) in the normal web browser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c == '"') {
+        return Err("only plain https links can be opened".into());
+    }
+    let mut cmd = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(target_os = "windows") {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    cmd.arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -127,6 +202,8 @@ struct TrayState {
     tasks: Vec<Opt>,
     mode: String,
     idle_minutes: u32,
+    #[serde(default)]
+    auto_category: bool,
 }
 
 static STATUS_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
@@ -164,6 +241,10 @@ fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Result<Menu<Wry
         for (id, label) in [("manual", "Off"), ("idle", "Idle"), ("focus", "Focus app")] {
             auto.append(&CheckMenuItem::with_id(app, format!("mode:{id}"), label, true, st.mode == id, None::<&str>)?)?;
         }
+        auto.append(&PredefinedMenuItem::separator(app)?)?;
+        // Focus app mode always switches category by app, so the option is shown ticked and locked there.
+        let focus = st.mode == "focus";
+        auto.append(&CheckMenuItem::with_id(app, "autocat", "Switch category by app", !focus, focus || st.auto_category, None::<&str>)?)?;
         auto.append(&PredefinedMenuItem::separator(app)?)?;
         for m in IDLE_CHOICES {
             auto.append(&CheckMenuItem::with_id(app, format!("idle:{m}"), format!("Pause after {m} min idle"), true, st.idle_minutes == *m, None::<&str>)?)?;
@@ -402,6 +483,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             http_request,
             platform_info,
+            open_url,
             idle_seconds,
             active_app,
             set_tray_title,

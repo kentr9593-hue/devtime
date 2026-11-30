@@ -3,10 +3,17 @@ import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
 import { autostartGet, autostartSet, hostStart, hostStatus, isDesktop, platformInfo, type HostStatus, type PlatformInfo } from '../platform';
 import { hotkeyLabel, hotkeyStatus } from '../desktop';
+import { InstallHelp } from '../installs';
 import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
 import { currentProjectId, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
 import { useTracker } from '../tracker';
-import { CatSelect, NumField, OnOff, Panel, Seg } from '../ui';
+import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../ui';
+
+/** Downloads the newest Windows installer and runs it (also used to update). */
+const WINDOWS_INSTALL = 'irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\\Devtime-setup.exe"; Start-Process "$env:TEMP\\Devtime-setup.exe"';
+
+/** Adds the start/stop key and start-at-login lines to the Hyprland config (only once), then reloads it. */
+const HYPRLAND_SETUP = "grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, devtime --toggle\\nexec-once = devtime --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
 type Page = 'account' | 'tracking' | 'apps' | 'github' | 'server' | 'appearance' | 'about';
 
@@ -58,13 +65,18 @@ function Row({ k, sub, children }: { k: string; sub?: string; children: React.Re
   );
 }
 
+function usePlatformInfo() {
+  const [info, setInfo] = useState<PlatformInfo | null>(null);
+  const recheck = () => void platformInfo().then(setInfo);
+  useEffect(recheck, []);
+  return [info, recheck] as const;
+}
+
 function Tracking() {
   const s = useSettings();
   const tr = useTracker();
-  const [info, setInfo] = useState<PlatformInfo | null>(null);
-  useEffect(() => {
-    platformInfo().then(setInfo);
-  }, []);
+  const [info, recheck] = usePlatformInfo();
+  const missing = info?.missing ?? [];
   return (
     <>
       <Panel title="Auto tracking">
@@ -79,6 +91,23 @@ function Tracking() {
             ]}
           />
         </Row>
+        {isDesktop && (
+          <Row
+            k="Switch category by app"
+            sub={
+              s.mode === 'focus'
+                ? 'Focus app mode already does this.'
+                : 'While you track, the category follows the app in front, using the list in Focus apps (Unity → Code, Aseprite → Art…). Browsers, Discord and other apps not on that list keep the current category.'
+            }
+          >
+            {s.mode === 'focus' ? <b className="dim">always on</b> : <OnOff value={s.autoCategory} onChange={(autoCategory) => setSettings({ autoCategory })} />}
+          </Row>
+        )}
+        {isDesktop && s.mode !== 'focus' && s.autoCategory && (
+          <Row k="Switch after" sub="How long an app has to stay in front before the category changes. The switch counts from when you opened the app. Keeps a quick mouse pass over a window (focus-follows-mouse on Hyprland) from changing it.">
+            <NumField value={s.autoCategorySeconds} min={0} max={600} step={5} unit="sec" onChange={(autoCategorySeconds) => setSettings({ autoCategorySeconds })} />
+          </Row>
+        )}
         <Row k="Idle after" sub="No keyboard or mouse input for this long pauses the timer. The idle stretch is cut out of your time.">
           <NumField value={s.idleMinutes} min={1} max={120} unit="min" onChange={(idleMinutes) => setSettings({ idleMinutes })} />
         </Row>
@@ -113,6 +142,7 @@ function Tracking() {
           <OnOff value={s.breakReminder} onChange={(breakReminder) => setSettings({ breakReminder })} />
         </Row>
         {!isDesktop && <p className="desc">Reminders only work in the desktop app.</p>}
+        {info && missing.includes('notifications') && (s.remindTimerOff || s.breakReminder) && <InstallHelp id="notifications" info={info} onRecheck={recheck} />}
       </Panel>
       <Panel title="Detection status">
         {!isDesktop ? (
@@ -123,11 +153,13 @@ function Tracking() {
               <b className={tr.idleSec === null ? 'dim' : 'ok'}>{tr.idleSec === null ? (s.mode === 'manual' ? 'off' : 'not available') : `idle ${Math.round(tr.idleSec)}s`}</b>
             </Row>
             <Row k="Focused app" sub={info?.focus_method ?? 'checking…'}>
-              <b className={tr.app ? 'ok' : 'dim'}>{s.mode !== 'focus' ? 'only checked in Focus mode' : (tr.app ?? 'unknown')}</b>
+              <b className={tr.app ? 'ok' : 'dim'}>{s.mode !== 'focus' && !s.autoCategory ? 'only checked in Focus mode or with Switch category by app' : (tr.app ?? 'unknown')}</b>
             </Row>
+            {info && s.mode !== 'manual' && missing.includes('xprintidle') && <InstallHelp id="xprintidle" info={info} onRecheck={recheck} />}
+            {info && (s.mode === 'focus' || s.autoCategory) && missing.includes('xdotool') && <InstallHelp id="xdotool" info={info} onRecheck={recheck} />}
             {info?.os === 'linux' && (
               <p className="desc">
-                Hyprland/Sway/KDE use the Wayland idle protocol, X11 needs <code className="kbd">xprintidle</code>. Focused app uses <code className="kbd">hyprctl</code> on Hyprland. On Hyprland with focus-follows-mouse, Idle mode is the better pick.
+                Hyprland/Sway/KDE use the Wayland idle protocol, X11 needs <code className="kbd">xprintidle</code>. Focused app uses <code className="kbd">hyprctl</code> on Hyprland. On Hyprland with focus-follows-mouse, Idle mode with Switch category by app is the better pick.
               </p>
             )}
           </>
@@ -155,7 +187,7 @@ function Desktop({ info }: { info: PlatformInfo }) {
     <Panel title="Desktop">
       <Row k="Open at login" sub="Starts Devtime hidden in the menu bar / tray when you log in, so auto tracking is always on.">
         {info.hyprland ? (
-          <span className="dim">Hyprland: add the exec-once line below</span>
+          <span className="dim">Hyprland: use the command below</span>
         ) : (
           <OnOff
             value={!!login}
@@ -170,7 +202,7 @@ function Desktop({ info }: { info: PlatformInfo }) {
           />
         )}
       </Row>
-      <Row k="Start/stop hotkey" sub={wayland ? 'Wayland doesn\'t let apps grab keys. Use your desktop\'s keyboard shortcut settings to run: devtime --toggle' : `Works from any app. Right now: ${s.hotkey ? hotkeyLabel(s.hotkey, info.os) : 'off'}. Leave empty to turn it off.`}>
+      <Row k="Start/stop hotkey" sub={wayland ? (info.hyprland ? 'Wayland doesn\'t let apps grab keys. The command below sets Super + Alt + T up in Hyprland instead.' : 'Wayland doesn\'t let apps grab keys. In your desktop\'s keyboard shortcut settings, add a shortcut that runs the command below.') : `Works from any app. Right now: ${s.hotkey ? hotkeyLabel(s.hotkey, info.os) : 'off'}. Leave empty to turn it off.`}>
         {!wayland && (
           <>
             <input className="field" style={{ width: 210 }} value={key} placeholder={DEFAULT_HOTKEY} onChange={(e) => setKey(e.target.value)} />
@@ -191,13 +223,12 @@ function Desktop({ info }: { info: PlatformInfo }) {
           </>
         )}
       </Row>
+      {wayland && !info.hyprland && <CopyCommand text="devtime --toggle" />}
       {!wayland && !hotkeyStatus.ok && hotkeyStatus.message && <p className="err">Couldn't set that hotkey: {hotkeyStatus.message}. Another app may already use it. Format example: CmdOrCtrl+Alt+Shift+T</p>}
       {info.hyprland && (
         <>
-          <p className="desc">On Hyprland, add these two lines to the end of ~/.config/hypr/hyprland.conf and run hyprctl reload. Super + Alt + T then starts/stops the timer, and Devtime starts hidden when you log in.</p>
-          <pre className="kbd" style={{ userSelect: 'text', whiteSpace: 'pre-wrap', padding: 10, display: 'block' }}>
-            {'bind = SUPER ALT, T, exec, devtime --toggle\nexec-once = devtime --hidden'}
-          </pre>
+          <p className="desc">Hyprland setup: copy this, paste it into Terminal and press Enter. It adds two lines to your Hyprland config (only if they aren't there yet) and reloads it. After that, Super + Alt + T starts/stops the timer, and Devtime starts hidden when you log in.</p>
+          <CopyCommand text={HYPRLAND_SETUP} />
         </>
       )}
       {err && <p className="err">{err}</p>}
@@ -220,7 +251,7 @@ function Apps() {
       }
     >
       <p className="desc">
-        In Focus app mode, when the app in front has a name containing one of these, time is tracked under that category. Top rule wins. {tr.app && <>Right now the focused app is <b>{tr.app}</b>.</>}
+        In Focus app mode, or with Switch category by app turned on (Settings → Tracking), when the app in front has a name containing one of these, time is tracked under that category. Top rule wins. {tr.app && <>Right now the focused app is <b>{tr.app}</b>.</>}
       </p>
       <Row k="Grace period" sub="How long you can be in a non-work app (browser, Discord…) before auto tracking pauses.">
         <NumField value={s.focusGraceSeconds} min={0} max={1800} unit="sec" onChange={(focusGraceSeconds) => setSettings({ focusGraceSeconds })} />
@@ -283,6 +314,7 @@ function ServerPage() {
   const st = useStore();
   const [host, setHost] = useState<HostStatus | null>(null);
   const [url, setUrl] = useState(s.serverUrl);
+  const [info, recheck] = usePlatformInfo();
   useEffect(() => {
     hostStatus().then(setHost);
     const i = window.setInterval(() => hostStatus().then(setHost), 4000);
@@ -321,10 +353,13 @@ function ServerPage() {
                 <b className={host?.running ? 'ok' : 'err'}>{host?.running ? `Running on port ${host.port}` : (host?.error ?? 'Stopped')}</b>
               </Row>
               <Row k="Address for friends" sub={tailscale ? 'Your Tailscale address — give this to Jacob.' : 'Install Tailscale on both computers to get an address that works from anywhere.'}>
-                <code className="kbd" style={{ userSelect: 'text' }}>
-                  {tailscale ? `http://${tailscale}:${s.hostPort}` : host?.addresses[0] ? `http://${host.addresses[0]}:${s.hostPort}` : '—'}
-                </code>
+                {tailscale || host?.addresses[0] ? (
+                  <CopyCommand text={`http://${tailscale ?? host!.addresses[0]}:${s.hostPort}`} />
+                ) : (
+                  <code className="kbd">—</code>
+                )}
               </Row>
+              {!tailscale && info && <TailscaleHelp info={info} recheck={recheck} />}
             </>
           )}
         </Panel>
@@ -344,9 +379,28 @@ function ServerPage() {
               Connect
             </button>
           </div>
+          {isDesktop && !st.online && info && <TailscaleHelp info={info} recheck={recheck} />}
         </Panel>
       )}
     </>
+  );
+}
+
+/** Install Tailscale if it's missing; if it's installed but not connected, how to sign in. */
+function TailscaleHelp({ info, recheck }: { info: PlatformInfo; recheck: () => void }) {
+  if (!info.tailscale) return <InstallHelp id="tailscale" info={info} onRecheck={recheck} />;
+  return (
+    <div className="installhelp">
+      <b>Tailscale is installed but not connected</b>
+      {info.os === 'linux' ? (
+        <>
+          <p className="desc">Copy this, paste it into Terminal and press Enter. It turns Tailscale on and prints a link; open the link to sign in.</p>
+          <CopyCommand text="sudo systemctl enable --now tailscaled && sudo tailscale up" />
+        </>
+      ) : (
+        <p className="desc">Open the Tailscale app ({info.os === 'macos' ? 'its icon is in the menu bar' : 'its icon is in the taskbar tray'}) and sign in.</p>
+      )}
+    </div>
   );
 }
 
@@ -410,6 +464,12 @@ function About() {
       <p className="desc">Time tracker for game dev — code, art and everything else. Self-hosted, no accounts anywhere else.</p>
       <Row k="Version">{info?.version ?? '…'}</Row>
       <Row k="Running on">{info?.os ?? '…'}</Row>
+      {isDesktop && info && (
+        <>
+          <p className="desc">To update to the newest version, copy this, paste it into {info.os === 'windows' ? 'PowerShell' : 'Terminal'} and press Enter. Your time, tasks and settings are kept.</p>
+          <CopyCommand text={info.os === 'windows' ? WINDOWS_INSTALL : 'devtime-update'} />
+        </>
+      )}
     </Panel>
   );
 }

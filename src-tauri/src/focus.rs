@@ -1,7 +1,8 @@
-//! Name of the app that currently has focus, used by "Focus app" tracking mode.
+//! Name of the app that currently has focus, used by "Focus app" mode and "Switch category by app".
 
 use std::process::Command;
 
+#[allow(dead_code)]
 fn run(cmd: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(cmd).args(args).output().ok()?;
     if !out.status.success() {
@@ -22,6 +23,8 @@ pub fn method() -> Option<String> {
         } else {
             Some("X11 active window class (xdotool)".into())
         }
+    } else if cfg!(target_os = "windows") {
+        Some("Windows foreground window (no permissions needed)".into())
     } else {
         None
     }
@@ -52,6 +55,45 @@ pub fn active_app() -> Option<String> {
         }
         return None;
     }
+    #[cfg(target_os = "windows")]
+    {
+        return windows_app();
+    }
     #[allow(unreachable_code)]
     None
+}
+
+/// "<exe name> <window title>", e.g. "Unity My Game - SampleScene" or "Code main.cs - Visual Studio Code".
+#[cfg(target_os = "windows")]
+fn windows_app() -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
+    // SAFETY: plain Win32 calls; every buffer is passed with its real length and the handle is closed.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut title = [0u16; 512];
+        let n = GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32).max(0) as usize;
+        let title = String::from_utf16_lossy(&title[..n]);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        let mut exe = String::new();
+        if pid != 0 {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if !h.is_null() {
+                let mut buf = [0u16; 1024];
+                let mut len = buf.len() as u32;
+                if QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0 {
+                    let path = String::from_utf16_lossy(&buf[..len as usize]);
+                    exe = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                }
+                CloseHandle(h);
+            }
+        }
+        let s = format!("{exe} {title}").trim().to_string();
+        (!s.is_empty()).then_some(s)
+    }
 }

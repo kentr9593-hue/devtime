@@ -1,6 +1,6 @@
 [package]
 name = "devtime"
-version = "0.2.0"
+version = "0.2.1"
 description = "Devtime — game dev time tracker"
 edition = "2021"
 
@@ -23,6 +23,9 @@ tokio = { version = "1", features = ["net"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 if-addrs = "0.13"
 devtime-server = { path = "../server" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = "0.31"

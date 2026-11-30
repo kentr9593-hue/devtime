@@ -4,31 +4,32 @@ A time tracker for making games. It tracks how long you spend on **code, art, au
 
 Everything stays on your own computers. One computer is the **host** and keeps the data; everyone else connects to it over Tailscale (free). There are no servers to rent and no accounts on any website.
 
-**How to use these instructions:** every grey box is one step. Click into it, copy all of it, paste it into Terminal, press Enter, and wait until it finishes before moving to the next box. If it asks for a password, type your computer's login password. The letters won't show while you type, which is normal.
+**How to use these instructions:** every grey box is one step. Click into it, copy all of it, paste it into Terminal (PowerShell on Windows), press Enter, and wait until it finishes before moving to the next box. If it asks for a password, type your computer's login password. The letters won't show while you type, which is normal.
 
 ---
 
 ## Contents
 
-1. [Install: the easy way (one command)](#1-install-the-easy-way)
-2. [Install: step by step, Mac](#2-install-step-by-step-mac)
-3. [Install: step by step, Linux](#3-install-step-by-step-linux) (Arch, Ubuntu/Mint/Pop!_OS, Fedora)
-4. [First launch: host or join](#4-first-launch)
-5. [Connecting with friends: Tailscale](#5-connecting-with-friends-tailscale)
-6. [Updating](#6-updating)
-7. [How to use it](#7-how-to-use-it)
-8. [Task lists you can import](#8-task-list-format)
-9. [Auto notes from GitHub](#9-auto-notes-from-github)
-10. [Hyprland setup](#10-hyprland-setup)
-11. [Moving the host to another computer](#11-moving-the-host-to-another-computer)
-12. [Troubleshooting](#12-troubleshooting)
-13. [For developers](#13-for-developers)
+1. [Install on Mac or Linux (one command)](#1-install-on-mac-or-linux)
+2. [Install on Windows](#2-install-on-windows)
+3. [Install step by step, Mac](#3-install-step-by-step-mac) (builds from source)
+4. [Install step by step, Linux](#4-install-step-by-step-linux) (builds from source: Arch, Ubuntu/Mint/Pop!_OS, Fedora)
+5. [First launch: host or join](#5-first-launch)
+6. [Connecting with friends: Tailscale](#6-connecting-with-friends-tailscale)
+7. [Updating](#7-updating)
+8. [How to use it](#8-how-to-use-it)
+9. [Task lists you can import](#9-task-list-format)
+10. [Auto notes from GitHub](#10-auto-notes-from-github)
+11. [Hyprland setup](#11-hyprland-setup)
+12. [Moving the host to another computer](#12-moving-the-host-to-another-computer)
+13. [Troubleshooting](#13-troubleshooting)
+14. [For developers](#14-for-developers)
 
 ---
 
-## 1. Install: the easy way
+## 1. Install on Mac or Linux
 
-This one command installs everything Devtime needs, builds the app, and opens it. It works on **Mac** and on **Arch, Ubuntu, Linux Mint, Pop!_OS, Debian and Fedora**.
+This one command downloads the finished app, installs it, and opens it. It works on **Mac** and on **Arch, Ubuntu, Linux Mint, Pop!_OS, Debian and Fedora**.
 
 **Open Terminal:**
 - Mac: press `Cmd + Space`, type `Terminal`, press Enter.
@@ -40,16 +41,34 @@ This one command installs everything Devtime needs, builds the app, and opens it
 curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash
 ```
 
-- The first install takes about **10–20 minutes**, mostly building the app. Later updates are much faster.
-- **Mac only:** if a window pops up asking to install "developer tools", click **Install**. When that finishes, paste the same command again.
-- **Already have the old zip version?** Just run the command above. It moves the old `~/devtime` folder out of the way (to `~/devtime-old-…`) and replaces it. Your tracked time isn't stored in that folder, so nothing is lost.
-- When it says **Done!**, Devtime opens. Go to [First launch](#4-first-launch).
+- It takes under a minute. On Linux it may ask for your password once to install a few system libraries the app uses.
+- **Already have an older version (zip or built from source)?** Just run the command above. It replaces the app. Your tracked time isn't stored with the app, so nothing is lost.
+- When it says **Done!**, Devtime opens. Go to [First launch](#5-first-launch).
 
-If that doesn't work for you, follow the step-by-step instructions for your system below instead. They do exactly the same thing.
+The step-by-step instructions further down **build Devtime from its source code** instead, which takes 10–20 minutes the first time. You only need them if you want to change the code yourself, or if the command above can't find a download for your computer (it then builds from source on its own).
 
 ---
 
-## 2. Install step by step: Mac
+## 2. Install on Windows
+
+**Step 1: Open PowerShell.** Press the Windows key, type `PowerShell`, and press Enter. (You don't need "Run as administrator".)
+
+**Step 2: Paste this and press Enter.** It downloads the newest Devtime installer and opens it.
+
+```
+irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\Devtime-setup.exe"; Start-Process "$env:TEMP\Devtime-setup.exe"
+```
+
+**Step 3:** Click through the installer (**Next** → **Install** → **Finish**). Devtime opens, and its icon appears in the taskbar tray (click the **^** arrow next to the clock if you don't see it).
+
+- If Windows shows **"Windows protected your PC"**, click **More info** → **Run anyway**. It shows that because the app isn't signed with a paid Microsoft certificate.
+- You can also download `Devtime-setup.exe` by hand from https://github.com/kentr9593-hue/devtime/releases and double-click it.
+
+Then go to [First launch](#5-first-launch).
+
+---
+
+## 3. Install step by step: Mac
 
 **Step 1: Install Apple's developer tools.** Click **Install** in the window that pops up and wait for it to finish. If it says they're already installed, that's fine; go to step 2.
 
@@ -78,14 +97,14 @@ cd ~ && { [ -d ~/devtime ] && [ ! -d ~/devtime/.git ] && mv ~/devtime ~/devtime-
 **Step 5: Build and install it.** This takes 5–10 minutes the first time, and Devtime opens when it's done.
 
 ```
-bash ~/devtime/scripts/install.sh
+bash ~/devtime/scripts/install.sh --source
 ```
 
-**Step 6:** Continue to [First launch](#4-first-launch).
+**Step 6:** Continue to [First launch](#5-first-launch).
 
 ---
 
-## 3. Install step by step: Linux
+## 4. Install step by step: Linux
 
 Not sure which Linux you have? Run this; the `NAME=` line tells you:
 
@@ -122,10 +141,10 @@ cd ~ && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime &
 **Step 5: Build and install it.** It shows up in your app launcher as **Devtime**, and you can also start it by typing `devtime`.
 
 ```
-bash ~/devtime/scripts/install.sh
+bash ~/devtime/scripts/install.sh --source
 ```
 
-**Step 6:** If you use **Hyprland**, also do the [Hyprland setup](#10-hyprland-setup). Then continue to [First launch](#4-first-launch).
+**Step 6:** If you use **Hyprland**, also do the [Hyprland setup](#11-hyprland-setup). Then continue to [First launch](#5-first-launch).
 
 ### Ubuntu, Linux Mint, Pop!_OS, Debian, Zorin, elementary
 
@@ -158,10 +177,10 @@ cd ~ && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime &
 **Step 5: Build and install it.**
 
 ```
-bash ~/devtime/scripts/install.sh
+bash ~/devtime/scripts/install.sh --source
 ```
 
-**Step 6:** Continue to [First launch](#4-first-launch).
+**Step 6:** Continue to [First launch](#5-first-launch).
 
 ### Fedora
 
@@ -192,32 +211,40 @@ cd ~ && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime &
 **Step 5: Build and install it.**
 
 ```
-bash ~/devtime/scripts/install.sh
+bash ~/devtime/scripts/install.sh --source
 ```
 
-**Step 6:** Continue to [First launch](#4-first-launch).
+**Step 6:** Continue to [First launch](#5-first-launch).
 
 ---
 
-## 4. First launch
+## 5. First launch
 
 When Devtime opens, it asks where your data should live:
 
 - **This computer hosts**: pick this on the computer that keeps everyone's data (Bob's). Then click **Sign up** and make an account. The first account becomes the admin.
-  - Mac: if it asks to "accept incoming network connections", click **Allow**. That's what lets your friends connect.
-- **Join a server**: pick this on everyone else's computer. Paste the host's address (the host finds it in **Settings → Server**, it looks like `http://100.101.102.103:7420`). Then **Sign up**.
+  - Mac: if it asks to "accept incoming network connections", click **Allow**. Windows: if the firewall asks, click **Allow access**. That's what lets your friends connect.
+- **Join a server**: pick this on everyone else's computer. Paste the host's address (the host finds it in **Settings → Server**, with a **Copy** button; it looks like `http://100.101.102.103:7420`). Then **Sign up**.
 
 After a friend signs up, the host adds them: **Team & projects** (people icon) → type their username → **Add**.
 
 > No install at all? Anyone can also open the host's address in a web browser, including on a phone, and use Devtime there. The browser version only has manual start/stop; auto tracking needs the desktop app.
 
+**If something extra is needed.** When Devtime needs another program to work on your computer (for example Tailscale, or a notification service on Hyprland), the Settings page shows a **Needs …** box. It says what the program does, links to its official page, and gives the install command for your system with a **Copy** button.
+
 ---
 
-## 5. Connecting with friends: Tailscale
+## 6. Connecting with friends: Tailscale
 
-Tailscale is a free app that links your computers together securely, even in different houses. There's no router setup. Install it on **every** computer that uses Devtime and sign in with the same kind of account (Google, GitHub, etc.).
+Tailscale is a free app (from the company Tailscale, https://tailscale.com) that links your computers together securely, even in different houses. There's no router setup. Install it on **every** computer that uses Devtime and sign in with the same kind of account (Google, GitHub, etc.). Devtime's **Settings → Server** page also shows the right command for your computer.
 
 **Mac:** download it from https://tailscale.com/download/mac, open it, and sign in from the menu bar icon.
+
+**Windows** (in PowerShell; or download it from https://tailscale.com/download/windows):
+
+```
+winget install -e --id Tailscale.Tailscale
+```
 
 **Arch Linux:**
 
@@ -231,15 +258,15 @@ sudo pacman -S --needed tailscale && sudo systemctl enable --now tailscaled && s
 curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
 ```
 
-The last command prints a link. Open it in your browser to sign in.
+On Linux the last command prints a link. Open it in your browser to sign in. On Mac and Windows, sign in from the Tailscale icon.
 
 **Letting a friend in:** the host goes to https://login.tailscale.com/admin/machines, clicks the **⋯** next to their computer, picks **Share…**, and sends the link to their friend. After the friend accepts, the address in **Settings → Server** works for them.
 
 ---
 
-## 6. Updating
+## 7. Updating
 
-Open Terminal and run:
+**Mac and Linux:** open Terminal and run:
 
 ```
 devtime-update
@@ -248,22 +275,28 @@ devtime-update
 If it says `command not found` (for example, right after the first install), use the full version instead:
 
 ```
-bash ~/devtime/scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash
 ```
 
-It downloads the newest version, rebuilds, and reopens Devtime. Your tracked time, tasks and settings are kept; they're stored separately from the app. If you're the host, everyone else syncs again as soon as your Devtime reopens.
+**Windows:** open PowerShell and run the install command again:
+
+```
+irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\Devtime-setup.exe"; Start-Process "$env:TEMP\Devtime-setup.exe"
+```
+
+The update command is also in Devtime under **Settings → About**, with a **Copy** button. It downloads the newest version and reopens Devtime, usually in a few seconds. Your tracked time, tasks and settings are kept; they're stored separately from the app. If you're the host, everyone else syncs again as soon as your Devtime reopens.
 
 ---
 
-## 7. How to use it
+## 8. How to use it
 
 ### The menu bar / tray icon
-Click the Devtime icon in the menu bar (Mac) or system tray (Linux). From there you can:
+Click the Devtime icon in the menu bar (Mac) or system tray (Linux, Windows). From there you can:
 - See what's running (the top line, e.g. `● 0:42:13 Code`)
 - **Start / Stop tracking**
 - **Working on**: switch category (Code, Art…). If the timer is running, your time from that moment counts as the new category.
 - **Task**: switch which task the time goes to
-- **Auto tracking**: change mode (Off / Idle / Focus app) and the idle timeout
+- **Auto tracking**: change mode (Off / Idle / Focus app), turn **Switch category by app** on or off, and set the idle timeout
 - **Open Devtime** / **Quit Devtime**
 
 On Mac, the running time also shows next to the icon (`0:42:13 Code`). Closing the window doesn't stop tracking; the app keeps running in the menu bar. Use **Quit Devtime** to fully close it (that also stops the timer).
@@ -275,11 +308,17 @@ On Mac, the running time also shows next to the icon (`0:42:13 Code`). Closing t
 | **Idle** (default) | Pauses after a few minutes with no keyboard or mouse use (you pick how many; default 5) and cuts that time out. When you come back it can **ask you**, **resume**, or **stay paused**. "Ask" includes *"I was still working, count the break"* for when you were sketching on paper or thinking. |
 | **Focus app** | Starts and stops on its own based on which app is in front, and picks the category from it (Unity / VS Code → Code, Aseprite / Blender → Art…). Edit the list in **Settings → Focus apps**. A quick look at Discord won't pause it (60-second grace period). |
 
+**Switch category by app** (Settings → Tracking, or the tray's Auto tracking menu) works with **Off** and **Idle** too. You still start and stop the timer the way you normally do, but while it's running, the category follows the app you're in, using the same Focus apps list. Go from Unity to Aseprite and your time switches from Code to Art.
+- An app has to stay in front for a bit before the category changes (30 seconds by default; change it under **Switch after**). That way, passing the mouse over a window on Hyprland doesn't switch anything. The new category counts from the moment you opened the app.
+- Browsers, Discord and other apps that aren't in the list keep whatever category you were on.
+- If you pick a category yourself, it stays until you move to a different kind of app.
+- Starting the timer while you're in a listed app starts it in that app's category.
+
 If the computer goes to sleep or Devtime is closed while tracking, the session ends at the last moment Devtime saw you.
 
 ### More features
-- **Start/stop hotkey:** `Cmd + Option + Shift + T` (Mac) or `Ctrl + Alt + Shift + T` (Linux X11). You can change it in **Settings → Tracking → Desktop**. On Hyprland and other Wayland desktops, see [Hyprland setup](#10-hyprland-setup).
-- **Open at login:** **Settings → Tracking → Desktop**. Devtime starts hidden in the menu bar. (Hyprland: see [Hyprland setup](#10-hyprland-setup).)
+- **Start/stop hotkey:** `Cmd + Option + Shift + T` (Mac) or `Ctrl + Alt + Shift + T` (Windows, Linux X11). You can change it in **Settings → Tracking → Desktop**. On Hyprland and other Wayland desktops, see [Hyprland setup](#11-hyprland-setup).
+- **Open at login:** **Settings → Tracking → Desktop**. Devtime starts hidden in the menu bar. (Hyprland: see [Hyprland setup](#11-hyprland-setup).)
 - **Reminders:** a notification if you've been working in Unity/Aseprite/etc. for 5 minutes without the timer running, and a break nudge after 90 minutes straight. You can change both or turn them off in **Settings → Tracking → Reminders**.
 - **Tasks** (checklist icon): to do / in progress / done, with time per task and optional estimates (click the time on a card to set one, like `4h` or `90m`). Typing `~3h` at the end of a new task sets its estimate. **Import list** adds many tasks at once; see the next section.
 - **Devlog** (clock icon): every session with notes and commits. **CSV** exports it.
@@ -289,7 +328,7 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 
 ---
 
-## 8. Task list format
+## 9. Task list format
 
 **Tasks → Import list**: paste text or open a `.md` / `.txt` file. Claude can write these for you; just ask for "a Devtime task list".
 
@@ -317,7 +356,7 @@ Plain lines and `1.` numbered lists work too. Importing the same list again skip
 
 ---
 
-## 9. Auto notes from GitHub
+## 10. Auto notes from GitHub
 
 Devtime can fill in each session's devlog entry from what you actually committed.
 
@@ -333,30 +372,17 @@ You can also open any session (pencil icon) and click **Commit list** or **AI su
 
 ---
 
-## 10. Hyprland setup
+## 11. Hyprland setup
 
-Hyprland doesn't let apps make their own global hotkeys or start at login, so you add two lines to your Hyprland config. You also need a tray in your bar to see the Devtime icon.
+Hyprland doesn't let apps make their own global hotkeys or start at login, so two lines go in your Hyprland config. You also need a tray in your bar to see the Devtime icon.
 
-**Step 1: Open the config file in a text editor.**
-
-```
-nano ~/.config/hypr/hyprland.conf
-```
-
-**Step 2:** Scroll to the bottom and add these two lines (`Super + Alt + T` starts/stops the timer; the second line starts Devtime hidden when you log in):
+**Step 1: Add the start/stop key and start-at-login.** This adds the two lines to the end of your Hyprland config (only if they aren't there yet) and reloads it. After that, `Super + Alt + T` starts/stops the timer and Devtime starts hidden when you log in. The same command is in Devtime under **Settings → Tracking → Desktop**, with a **Copy** button.
 
 ```
-bind = SUPER ALT, T, exec, devtime --toggle
-exec-once = devtime --hidden
+grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER ALT, T, exec, devtime --toggle\nexec-once = devtime --hidden\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload
 ```
 
-**Step 3:** Save with `Ctrl + O`, press Enter, then exit with `Ctrl + X`. Reload Hyprland:
-
-```
-hyprctl reload
-```
-
-**Step 4: Make sure your bar has a tray.** If you can see other app icons (Discord, Steam…) in your bar, you're done. If not and you use Waybar, open its config:
+**Step 2: Make sure your bar has a tray.** If you can see other app icons (Discord, Steam…) in your bar, you're done. If not and you use Waybar, open its config:
 
 ```
 nano ~/.config/waybar/config.jsonc
@@ -370,7 +396,15 @@ pkill waybar; hyprctl dispatch exec waybar
 
 (If that file doesn't exist, your Waybar config may be `~/.config/waybar/config` instead; use that name in the `nano` step.)
 
-**Tip:** Hyprland focuses whatever window your mouse is over, so use **Idle** mode rather than Focus app mode.
+**Step 3: Notifications.** Reminders need a notification service, which Hyprland doesn't include. If you don't have one (`mako`, `dunst` and `swaync` are common), Devtime shows a **Needs mako** box under **Settings → Tracking → Reminders** with the install command. On Arch it's:
+
+```
+sudo pacman -S --needed mako && hyprctl dispatch exec mako; grep -qs '^exec-once = mako' ~/.config/hypr/hyprland.conf || echo 'exec-once = mako' >> ~/.config/hypr/hyprland.conf
+```
+
+([mako](https://github.com/emersion/mako) is a small open-source program that draws pop-up notifications on Wayland.)
+
+**Tip:** Hyprland focuses whatever window your mouse is over, so use **Idle** mode with **Switch category by app** turned on rather than Focus app mode.
 
 **Check that idle detection works.** This prints what Devtime sees for 30 seconds; stop touching the mouse and watch the idle number count up:
 
@@ -380,11 +414,11 @@ devtime --check-idle
 
 ---
 
-## 11. Moving the host to another computer
+## 12. Moving the host to another computer
 
 Everything is in one file, `devtime.db`.
 
-**Step 1:** On the old host, quit Devtime (menu bar icon → **Quit Devtime**).
+**Step 1:** On the old host, quit Devtime (menu bar / tray icon → **Quit Devtime**).
 
 **Step 2:** Copy the data file to your Desktop.
 
@@ -398,6 +432,12 @@ On a Linux host:
 
 ```
 cp ~/.local/share/dev.robertkent.devtime/devtime.db ~/Desktop/devtime.db
+```
+
+On a Windows host (PowerShell):
+
+```
+Copy-Item "$env:APPDATA\dev.robertkent.devtime\devtime.db" "$HOME\Desktop\devtime.db"
 ```
 
 **Step 3:** Move `devtime.db` to the new computer (USB stick, Google Drive, Discord…) and put it in your Downloads folder.
@@ -416,25 +456,31 @@ New host is a Mac:
 mkdir -p ~/Library/Application\ Support/dev.robertkent.devtime && cp ~/Downloads/devtime.db ~/Library/Application\ Support/dev.robertkent.devtime/devtime.db
 ```
 
+New host is Windows (PowerShell):
+
+```
+New-Item -ItemType Directory -Force "$env:APPDATA\dev.robertkent.devtime" | Out-Null; Copy-Item "$HOME\Downloads\devtime.db" "$env:APPDATA\dev.robertkent.devtime\devtime.db"
+```
+
 **Step 5:** Open Devtime on the new computer, pick **This computer hosts**, and **Log in** with your existing account.
 
 **Step 6:** On every other computer: **Settings → Server**. Turn host mode **off** if it was on, paste the new host's address, and click **Connect**.
 
 ---
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
-**"command not found: devtime-update"**: open a new Terminal window and try again, or run `bash ~/devtime/scripts/install.sh`.
+**"command not found: devtime-update"**: open a new Terminal window and try again, or run `curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash`.
 
 **The install stopped with an error**: copy everything from Terminal and send it to Bob (or paste it to Claude).
 
-**I can't see the tray icon (Linux)**: your bar needs a system tray. On Hyprland with Waybar, see step 4 of [Hyprland setup](#10-hyprland-setup). You can always open the window by running `devtime` or from your app launcher.
+**I can't see the tray icon (Linux)**: your bar needs a system tray. On Hyprland with Waybar, see step 2 of [Hyprland setup](#11-hyprland-setup). You can always open the window by running `devtime` or from your app launcher.
 
-**Can't connect to the host**: check that the host computer is on, Devtime is open (or in the menu bar) there, and Tailscale is connected on both computers. The status bar at the bottom of Devtime shows **Offline** until it reconnects. Your time is saved in the meantime and uploads automatically.
+**Can't connect to the host**: check that the host computer is on, Devtime is open (or in the menu bar / tray) there, and Tailscale is connected on both computers. The status bar at the bottom of Devtime shows **Offline** until it reconnects. Your time is saved in the meantime and uploads automatically.
 
-**Idle detection says "not available" (Linux)**: run `devtime --check-idle`. On X11 desktops, make sure `xprintidle` is installed. Wayland desktops other than Hyprland, Sway, KDE and GNOME 47+ may not support it yet.
+**Idle detection says "not available" (Linux)**: open **Settings → Tracking → Detection status**. If a program is missing, a **Needs …** box there has the install command. You can also run `devtime --check-idle`. Wayland desktops other than Hyprland, Sway, KDE and GNOME 47+ may not support it yet.
 
-**No reminder notifications (Linux)**: you need a notification daemon. Hyprland setups usually have `mako`, `dunst` or `swaync`; if none is running, install one (Arch: `sudo pacman -S --needed mako`) and add `exec-once = mako` to your Hyprland config.
+**No reminder notifications (Linux)**: you need a notification service. Devtime shows a **Needs mako** box under **Settings → Tracking → Reminders** if you don't have one; see step 3 of [Hyprland setup](#11-hyprland-setup).
 
 **Uninstall (Mac)**: drag Devtime from Applications to the Trash. To also delete all your data:
 
@@ -448,18 +494,32 @@ rm -rf ~/devtime ~/.local/bin/devtime ~/.local/bin/devtime-update ~/Library/Appl
 pkill -x devtime; rm -rf ~/devtime ~/.local/bin/devtime ~/.local/bin/devtime-update ~/.local/share/applications/devtime.desktop ~/.local/share/dev.robertkent.devtime
 ```
 
+**Uninstall (Windows)**: **Settings → Apps → Installed apps → Devtime → Uninstall**. Your data stays in `%APPDATA%\dev.robertkent.devtime`; delete that folder too if you want it gone.
+
 ---
 
-## 13. For developers
+## 14. For developers
 
 ```
 server/      Rust sync server (axum + SQLite). Runs inside the app (host mode) or on its own.
 web/         The UI (React + TypeScript + Vite). Used by the desktop app and served to browsers.
 src-tauri/   Desktop shell (Tauri 2): idle/focus detection, tray menu, hotkey, autostart, notifications, host mode.
-scripts/     install.sh: installs prerequisites, pulls, builds, installs. Also the updater.
+scripts/     install.sh: downloads the finished app (or builds it with --source); also the updater.
+             release.sh: publishes a new version.
+.github/     release.yml: GitHub builds the Mac, Linux and Windows apps for each release.
 ```
 
 - Live-reload dev mode: `cd ~/devtime && npm run dev`
 - Server only, without a window (e.g. on an always-on Linux box): `cd ~/devtime && cargo run --release -p devtime-server -- --port 7420 --data ~/devtime-data`
 - Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection).
-- Releasing an update: bump `version` in `package.json`, `web/package.json` and `src-tauri/tauri.conf.json`, commit, and push to `main`. Everyone gets it the next time they run `devtime-update`.
+- Build and install your own local changes (Mac/Linux): `devtime-update --source`
+
+### Publishing a new version
+
+GitHub builds the finished Mac, Linux and Windows apps for you (the `.github/workflows/release.yml` file). To publish, open Terminal and run:
+
+```
+cd ~/devtime && bash scripts/release.sh
+```
+
+That bumps the version (0.2.1 → 0.2.2), commits everything you changed, and pushes it with a version tag. GitHub then builds the apps (about 10–15 minutes); you can watch it on the repo's **Actions** tab. When it finishes, the new version appears under **Releases** (`devtime-macos-universal.zip`, `devtime-linux-x86_64.tar.gz` and `Devtime-setup.exe`), and everyone gets it with `devtime-update` (or the PowerShell command on Windows). For a bigger jump, give the version yourself: `bash scripts/release.sh 0.3.0`.

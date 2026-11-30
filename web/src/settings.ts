@@ -18,6 +18,10 @@ export interface Settings {
   onReturn: OnReturn;
   focusGraceSeconds: number;
   focusRules: FocusRule[];
+  /** Off/Idle mode: while the timer runs, switch the category to match the app in front (uses focusRules). */
+  autoCategory: boolean;
+  /** How long a work app has to stay in front before the category switches to it. */
+  autoCategorySeconds: number;
   minSessionSeconds: number;
   theme: 'dark' | 'light';
   accent: string;
@@ -72,6 +76,8 @@ const defaults: Settings = {
   onReturn: 'ask',
   focusGraceSeconds: 60,
   focusRules: DEFAULT_RULES,
+  autoCategory: false,
+  autoCategorySeconds: 30,
   minSessionSeconds: 30,
   theme: 'dark',
   accent: '#19c233',

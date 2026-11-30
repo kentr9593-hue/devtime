@@ -1,5 +1,5 @@
-import { Bug, Circle, ClipboardList, CodeXml, Music, Palette, PenTool, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Bug, Check, Circle, ClipboardList, Copy, CodeXml, Music, Palette, PenTool, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { catColor, catInfo, CATEGORIES, type Category } from './util';
 
 export const CAT_ICONS: Record<Category, typeof CodeXml> = {
@@ -116,4 +116,42 @@ export function Modal({ title, children, onClose }: { title: ReactNode; children
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
+}
+
+/** Copy text to the clipboard. Falls back to a hidden textarea where the Clipboard API isn't allowed. */
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+/** A command (or other text) in a box with a Copy button, so it can be pasted into Terminal in one go. */
+export function CopyCommand({ text, label = 'Copy' }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="copycmd">
+      <code>{text}</code>
+      <button
+        className="btn"
+        onClick={() =>
+          void copyText(text).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          })
+        }
+      >
+        {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : label}
+      </button>
+    </div>
+  );
 }

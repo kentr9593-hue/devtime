@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "devtime"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "devtime-server",
  "if-addrs",
@@ -861,11 +861,12 @@ dependencies = [
  "tokio",
  "wayland-client",
  "wayland-protocols",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
 name = "devtime-server"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "argon2",
  "axum",

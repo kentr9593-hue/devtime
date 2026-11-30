@@ -46,6 +46,7 @@ function pushTray() {
       .map((t) => ({ id: t.id, label: t.title.length > 50 ? `${t.title.slice(0, 49)}…` : t.title })),
     mode: s.mode,
     idle_minutes: s.idleMinutes,
+    auto_category: s.autoCategory,
   });
 }
 
@@ -59,6 +60,7 @@ async function handleAction(action: string) {
   if (!loggedInAndReady()) return;
   const [kind, value] = [action.split(':')[0], action.slice(action.indexOf(':') + 1)];
   if (action === 'toggle') toggle();
+  else if (action === 'autocat') setSettings({ autoCategory: !getSettings().autoCategory });
   else if (kind === 'cat') setTemplate({ category: value as Category });
   else if (kind === 'task') {
     const task = getState().tasks.find((t) => t.id === value);
@@ -104,7 +106,7 @@ async function checkReminders() {
 
   // "You're in Unity but the timer is off"
   if (s.remindTimerOff && !tr.running && !tr.prompt) {
-    const app = s.mode === 'focus' ? tr.app : await activeApp();
+    const app = s.mode === 'focus' || s.autoCategory ? tr.app : await activeApp();
     const idle = await idleSeconds();
     const cat = matchRule(app);
     if (cat && (idle === null || idle < 120)) {

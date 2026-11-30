@@ -28,6 +28,17 @@ export interface PlatformInfo {
   version: string;
   wayland?: boolean;
   hyprland?: boolean;
+  /** Linux family for install commands: 'arch' | 'debian' | 'fedora' | '' */
+  distro?: string;
+  /** Helper programs this computer needs but doesn't have. */
+  missing?: string[];
+  tailscale?: boolean;
+}
+
+/** Open an https link in the normal web browser (a plain link in the desktop window wouldn't). */
+export async function openUrl(url: string) {
+  if (isDesktop) await invoke('open_url', { url }).catch(() => window.open(url, '_blank'));
+  else window.open(url, '_blank', 'noopener');
 }
 
 export async function platformInfo(): Promise<PlatformInfo> {
@@ -108,6 +119,7 @@ export interface TrayState {
   tasks: { id: string; label: string }[];
   mode: string;
   idle_minutes: number;
+  auto_category: boolean;
 }
 export async function setTrayState(state: TrayState) {
   if (isDesktop) await invoke('set_tray_state', { state }).catch((e) => console.warn('tray menu', e));

@@ -1,4 +1,4 @@
-// The tracking engine: start/stop, idle auto-pause, focused-app auto-tracking, sleep detection.
+// The tracking engine: start/stop, idle auto-pause, focused-app auto-tracking, category-follows-app, sleep detection.
 import { useSyncExternalStore } from 'react';
 import { activeApp, idleSeconds, isDesktop, setTrayTitle, showWindow } from './platform';
 import { getSettings } from './settings';
@@ -66,7 +66,7 @@ export function useTracker() {
 }
 
 // ---------- actions ----------
-function begin(source: 'manual' | 'auto', template = t.template): boolean {
+function begin(source: 'manual' | 'auto', template = t.template, startAt = Date.now()): boolean {
   const st = getState();
   const pid = currentProjectId();
   if (!st.user || !pid) return false;
@@ -78,7 +78,7 @@ function begin(source: 'manual' | 'auto', template = t.template): boolean {
     user_name: st.user.display_name,
     task_id: template.taskId,
     category: template.category,
-    start: now,
+    start: Math.min(startAt, now),
     end: null,
     note: template.note,
     idle_trimmed: 0,
@@ -106,12 +106,15 @@ function end(at = Date.now()): Session | null {
 
 export function start() {
   set({ autoEnabled: true });
+  const s = getSettings();
   // In focus mode, if a work app is in front, let auto tracking own this session (category follows the app).
-  const cat = getSettings().mode === 'focus' ? matchRule(t.app) : null;
+  // With "switch category by app" on, start in the category of the app that's in front.
+  const cat = s.mode === 'focus' || followsApp() ? matchRule(t.app) : null;
   if (cat) {
     const template = { ...t.template, category: cat };
     set({ template });
-    begin('auto', template);
+    begin(s.mode === 'focus' ? 'auto' : 'manual', template);
+    followed = { pending: cat, since: Date.now(), applied: cat };
   } else {
     begin('manual');
   }
@@ -204,6 +207,44 @@ function onReturn() {
   }
 }
 
+// ---------- category follows the app (Off / Idle mode) ----------
+/** True when the category should follow the focused app outside Focus mode (Focus mode always does this itself). */
+function followsApp() {
+  const s = getSettings();
+  return isDesktop && s.autoCategory && s.mode !== 'focus';
+}
+
+/**
+ * `pending` is the work app's category that's in front now and since when; `applied` is the last one
+ * we switched to. Switching only happens when the kind of app changes, so picking a category by hand
+ * sticks until you move to a different kind of work app.
+ */
+let followed: { pending: Category | null; since: number; applied: Category | null } = { pending: null, since: 0, applied: null };
+
+function followApp(cat: Category | null, now: number) {
+  // Browsers, Discord and anything else not in Focus apps never change the category.
+  if (!cat) return;
+  if (cat !== followed.pending) followed = { ...followed, pending: cat, since: now };
+  if (cat === followed.applied || now - followed.since < getSettings().autoCategorySeconds * 1000) return;
+  followed = { ...followed, applied: cat };
+
+  const template = { ...t.template, category: cat };
+  set({ template });
+  const r = t.running;
+  if (!r || r.category === cat) return;
+  // The new work started when that app came to the front, not when the delay ran out.
+  const at = Math.max(followed.since, r.start);
+  if (at - r.start < MIN) {
+    // Barely started: relabel the session instead of leaving a tiny one behind.
+    const updated: Session = { ...r, category: cat };
+    putSession(updated);
+    set({ running: updated });
+  } else {
+    end(at);
+    begin(r.source as 'manual' | 'auto', template, at);
+  }
+}
+
 export function matchRule(app: string | null): Category | null {
   if (!app) return null;
   const a = app.toLowerCase();
@@ -241,11 +282,20 @@ export async function tick() {
       }
     }
 
-    // 3) Focused-app auto tracking.
-    if (s.mode === 'focus') {
+    // 3) Which app is in front (Focus mode, or "switch category by app").
+    const follow = followsApp();
+    if (s.mode === 'focus' || follow) {
       const app = await activeApp();
       if (app !== t.app) set({ app });
-      const cat = matchRule(app);
+    } else if (t.app) {
+      set({ app: null });
+    }
+    if (follow) followApp(matchRule(t.app), now);
+    else followed = { pending: null, since: 0, applied: null };
+
+    // 4) Focused-app auto tracking.
+    if (s.mode === 'focus') {
+      const cat = matchRule(t.app);
       const away = t.paused?.reason === 'idle' || t.paused?.reason === 'sleep' || t.prompt;
       if (cat) {
         unmatchedSince = null;
@@ -264,11 +314,9 @@ export async function tick() {
           unmatchedSince = null;
         }
       }
-    } else if (t.app) {
-      set({ app: null });
     }
 
-    // 4) Heartbeat so teammates see you as live and crashes lose at most a minute.
+    // 5) Heartbeat so teammates see you as live and crashes lose at most a minute.
     if (t.running && now - lastPush > HEARTBEAT_MS) {
       lastPush = now;
       putSession(t.running);
