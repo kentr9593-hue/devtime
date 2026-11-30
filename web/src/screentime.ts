@@ -38,16 +38,20 @@ export function byCategory(apps: Record<string, number>, rules: FocusRule[]): Pa
 
 export const sum = (x: Record<string, number | undefined>) => Object.values(x).reduce<number>((a, v) => a + (v ?? 0), 0);
 
-/** `days` is 14 days, oldest first. Averages count only days with something on them. */
+/** `days` is 14 days, oldest first, ending today. Today isn't finished, so it's left out of the
+ *  average (unless it's all there is). Averages count only days with something on them. */
 export function weekSummary(days: { apps: Record<string, number> }[]) {
   const mean = (list: { apps: Record<string, number> }[]) => {
     const totals = list.map((d) => sum(d.apps)).filter((t) => t > 0);
     return totals.length ? totals.reduce((a, t) => a + t, 0) / totals.length : 0;
   };
-  const average = mean(days.slice(-7));
+  const finished = mean(days.slice(-7, -1));
   const before = mean(days.slice(-14, -7));
-  return { average, change: average && before ? Math.round(((average - before) / before) * 100) : null };
+  return { average: finished || mean(days.slice(-1)), change: finished && before ? Math.round(((finished - before) / before) * 100) : null };
 }
+
+/** At midnight, someone looking at today should now see the new day. */
+export const followToday = (picked: string, was: string, now: string) => (picked === was ? now : picked);
 
 /** 24 hours of category totals, or null for a day with no hours saved. */
 export function hourBars(day: { hours?: ScreenDay['hours'] }, rules: FocusRule[]): Parts[] | null {

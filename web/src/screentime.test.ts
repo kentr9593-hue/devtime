@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./platform', () => ({ isDesktop: false, notify: vi.fn(), screentimeSet: vi.fn(), screentimeDays: vi.fn() }));
 vi.mock('./settings', () => ({ getSettings: () => ({}), subscribeSettings: () => () => {}, featureOn: () => true }));
-const { byCategory, hourBars, isDistracting, overLimits, splitDay, weekSummary } = await import('./screentime');
+const { byCategory, hourBars, isDistracting, overLimits, splitDay, followToday, weekSummary } = await import('./screentime');
 
 const H = 3_600_000;
 
@@ -37,9 +37,12 @@ describe('screen time graphs', () => {
   it('adds apps up by category; unmatched and blank rules give other', () => {
     expect(byCategory({ UnityHub: H, Unity: H, firefox: H }, rules)).toEqual({ code: 2 * H, other: H });
   });
-  it('averages counted days and compares with the week before', () => {
-    const days = [...Array(7).fill(day(4 * H)), ...Array(5).fill(day(0)), day(2 * H), day(4 * H)];
+  it('averages finished days, leaving today out, and compares with the week before', () => {
+    const days = [...Array(7).fill(day(4 * H)), ...Array(4).fill(day(0)), day(2 * H), day(4 * H), day(60_000)];
     expect(weekSummary(days)).toEqual({ average: 3 * H, change: -25 });
+  });
+  it('shows today alone, with no change, when no other day has anything', () => {
+    expect(weekSummary([...Array(7).fill(day(4 * H)), ...Array(6).fill(day(0)), day(H)])).toEqual({ average: H, change: null });
   });
   it('has no change with nothing to compare', () => {
     expect(weekSummary([...Array(7).fill(day(0)), ...Array(7).fill(day(H))])).toEqual({ average: H, change: null });
@@ -62,5 +65,12 @@ describe('Windows program names', () => {
   });
   it('still matches a rule written for the program name', () => {
     expect(byCategory({ devenv: H }, [{ match: 'devenv', category: 'testing' as const }])).toEqual({ testing: H });
+  });
+});
+
+describe('picked day at midnight', () => {
+  it('moves on only if you were looking at today', () => {
+    expect(followToday('2026-11-30', '2026-11-30', '2026-12-01')).toBe('2026-12-01');
+    expect(followToday('2026-11-27', '2026-11-30', '2026-12-01')).toBe('2026-11-27');
   });
 });

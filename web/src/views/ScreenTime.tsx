@@ -1,8 +1,8 @@
 // Screen time: how long each app was in front, per day. Only this computer sees it.
 import { Monitor, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isDesktop, platformInfo, screentimeClear, screentimeDays, type ScreenDay } from '../platform';
-import { byCategory, dayKey, hourBars, isDistracting, splitDay, sum, weekSummary } from '../screentime';
+import { byCategory, dayKey, followToday, hourBars, isDistracting, splitDay, sum, weekSummary } from '../screentime';
 import { setSettings, useSettings } from '../settings';
 import { Empty, NumField, OnOff, Panel, Seg } from '../ui';
 import { addDays, dur, HOUR, MIN } from '../util';
@@ -15,8 +15,12 @@ export function ScreenTimeView() {
   const [picked, setPicked] = useState(() => dayKey(Date.now()));
   const [view, setView] = useState<'day' | 'week'>('week');
   const [supported, setSupported] = useState(true);
+  const today = useRef(dayKey(Date.now()));
   const load = () => {
     const now = Date.now();
+    const was = today.current;
+    const is = (today.current = dayKey(now));
+    if (was !== is) setPicked((p) => followToday(p, was, is));
     void screentimeDays(dayKey(addDays(now, -13)), dayKey(now)).then(setDays, () => {});
   };
   useEffect(() => {
@@ -44,6 +48,7 @@ export function ScreenTimeView() {
         });
   const tallest = Math.max(0, ...bars.map((b) => sum(b.parts)));
   const max = view === 'week' ? Math.max(MIN, tallest) : Math.max(HOUR, tallest);
+  const pickedName = picked === today.current ? 'Today' : new Date(`${picked}T12:00:00`).toLocaleDateString([], { weekday: 'long' });
   const missing = hours ? r.total - hours.reduce((a, h) => a + sum(h), 0) : 0;
   const mark = (app: string, bad: boolean) => setSettings({ distracting: bad ? [...s.distracting, app] : s.distracting.filter((x) => x.toLowerCase() !== app.toLowerCase()) });
 
@@ -57,22 +62,24 @@ export function ScreenTimeView() {
           <Seg small value={view} onChange={setView} options={[{ v: 'day', label: 'Day' }, { v: 'week', label: 'Week' }]} />
           <Seg small value={picked} onChange={setPicked} options={week.map((d) => ({ v: d.day, label: name(d.day) }))} />
         </div>
-        {view === 'week' && (
+        {view === 'week' && tallest === 0 && <p className="dim">Nothing counted in the last 7 days.</p>}
+        {view === 'week' && tallest > 0 && (
           <div style={{ marginTop: 10 }}>
-            <b style={{ fontSize: 22 }}>{dur(summary.average)}</b> <span className="dim">daily average</span>
+            <b style={{ fontSize: 22 }}>{dur(summary.average)}</b> <span className="dim">{week.slice(0, -1).some((d) => sum(d.apps) > 0) ? 'daily average, not counting today' : 'so far today'}</span>
             {summary.change !== null && (
               <span className="dim"> · {summary.change === 0 ? 'same as last week' : `${summary.change < 0 ? '↓' : '↑'} ${Math.abs(summary.change)}% from last week`}</span>
             )}
           </div>
         )}
-        {view === 'day' && !hours && <p className="dim">{r.total ? "Hour by hour wasn't recorded for this day." : 'Nothing counted on this day.'}</p>}
-        {bars.length > 0 && (
+        {view === 'day' && !hours && r.total > 0 && <p className="dim">Hour by hour wasn't recorded for this day.</p>}
+        {tallest > 0 && (
           <>
             <StackedBars bars={bars} max={max} average={view === 'week' ? summary.average : undefined} picked={view === 'week' ? picked : undefined} onPick={view === 'week' ? setPicked : undefined} />
             <Legend bars={bars} />
           </>
         )}
-        {view === 'day' && missing > MIN && <p className="dim small">Hours are only recorded since you updated Logbook.</p>}
+        {view === 'day' && missing > MIN && <p className="dim small">Some of this day wasn't recorded hour by hour.</p>}
+        <h4 style={{ margin: '14px 0 0' }}>{pickedName}</h4>
         <div className="row" style={{ gap: 24, margin: '10px 0' }}>
           <div><b style={{ fontSize: 22 }}>{dur(r.total)}</b><div className="dim small">on screen</div></div>
           <div><b style={{ fontSize: 22 }}>{dur(r.focused)}</b><div className="dim small">focused</div></div>

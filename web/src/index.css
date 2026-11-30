@@ -239,12 +239,14 @@ label.lab { display: flex; flex-direction: column; gap: 5px; font-size: 13px; co
 .stbars .plot, .stbars .labels { display: flex; gap: 10px; }
 .stbars .plot { position: relative; height: 160px; border-bottom: 1px solid var(--border-subtle); }
 .stbars .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; padding: 0; border: none; background: none; }
+.stbars button.col { cursor: pointer; }
 .stbars .col > span { display: block; width: 100%; flex: none; }
 .stbars .col > span:last-child { border-radius: 4px 4px 0 0; }
 .stbars .col.on { background: var(--bg-elevated); }
 .stbars .labels > span { flex: 1; min-width: 0; text-align: center; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 .stbars.dense .plot, .stbars.dense .labels { gap: 2px; }
 .stbars.dense .labels > span { text-align: left; }
+.stbars .labels > span.on { color: inherit; font-weight: 700; box-shadow: inset 0 -3px var(--accent); }
 .stbars .avg { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--text-muted); pointer-events: none; }
 .tip {
   position: fixed; pointer-events: none; z-index: 50; background: var(--bg-elevated); border: 1px solid var(--border);

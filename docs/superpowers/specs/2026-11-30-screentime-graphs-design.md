@@ -28,7 +28,7 @@ Pickups, notification counts, websites, window titles, anything sent off this co
 - The sampler also adds each sample to hour (local time) → app → ms. Pruning must delete the hours files too.
 - `screentime_days` returns `hours` alongside `apps`; the web side treats it as optional.
 - Categories are worked out when the page is shown (same matching as `matchRule`), so changing a rule recolours old days.
-- Daily average counts only days with something counted. The change from last week is hidden when there's nothing to compare with.
+- Daily average counts only days with something counted, and leaves out today (unfinished) unless it's the only one. So does the change from last week. The change from last week is hidden when there's nothing to compare with.
 - A day recorded before this update says its hour-by-hour view isn't available. Hourly bars fill in from the update on.
 - The "Last 7 days" list is replaced by the Week graph.
 
