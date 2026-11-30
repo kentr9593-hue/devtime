@@ -1,6 +1,6 @@
 [package]
 name = "devtime"
-version = "0.2.1"
+version = "0.2.2"
 description = "Devtime — game dev time tracker"
 edition = "2021"
 

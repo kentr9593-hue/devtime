@@ -482,19 +482,23 @@ New-Item -ItemType Directory -Force "$env:APPDATA\dev.robertkent.devtime" | Out-
 
 **No reminder notifications (Linux)**: you need a notification service. Devtime shows a **Needs mako** box under **Settings → Tracking → Reminders** if you don't have one; see step 3 of [Hyprland setup](#11-hyprland-setup).
 
-**Uninstall (Mac)**: drag Devtime from Applications to the Trash. To also delete all your data:
+**Uninstall (removes everything)**: in Devtime, go to **Settings → About → Uninstall Devtime…**. It lists every file and folder it will delete, then removes the app and everything it saved: settings, local data, caches, the open-at-login entry, and on Linux the app launcher entry and Devtime's two lines in your Hyprland config. Nothing is left behind. If the computer is the host, it warns you first, because that deletes everyone's tracked time (see [Moving the host](#12-moving-the-host-to-another-computer)).
+- The code folder `~/devtime` (only there if you built Devtime yourself) is kept unless you tick **Also delete the code folder**.
+- Programs you installed separately (Tailscale, mako, xprintidle) stay, since other apps may use them.
+
+From Terminal instead (Mac and Linux), this shows the list and asks you to type `yes`:
 
 ```
-rm -rf ~/devtime ~/.local/bin/devtime ~/.local/bin/devtime-update ~/Library/Application\ Support/dev.robertkent.devtime
+devtime --uninstall
 ```
 
-**Uninstall (Linux)**: to also delete all your data:
+To delete the code folder too:
 
 ```
-pkill -x devtime; rm -rf ~/devtime ~/.local/bin/devtime ~/.local/bin/devtime-update ~/.local/share/applications/devtime.desktop ~/.local/share/dev.robertkent.devtime
+devtime --uninstall --include-code
 ```
 
-**Uninstall (Windows)**: **Settings → Apps → Installed apps → Devtime → Uninstall**. Your data stays in `%APPDATA%\dev.robertkent.devtime`; delete that folder too if you want it gone.
+**Windows:** use **Settings → About → Uninstall Devtime…** in Devtime. If you uninstall from Windows **Settings → Apps** instead, tick **Delete the application data** in the uninstaller so your data folder is removed too.
 
 ---
 
@@ -511,7 +515,7 @@ scripts/     install.sh: downloads the finished app (or builds it with --source)
 
 - Live-reload dev mode: `cd ~/devtime && npm run dev`
 - Server only, without a window (e.g. on an always-on Linux box): `cd ~/devtime && cargo run --release -p devtime-server -- --port 7420 --data ~/devtime-data`
-- Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection).
+- Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection), `devtime --uninstall` (remove everything).
 - Build and install your own local changes (Mac/Linux): `devtime-update --source`
 
 ### Publishing a new version

@@ -291,3 +291,5 @@ code.kbd { font-family: var(--mono); background: var(--bg-elevated); padding: 1p
 .installhelp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .installhelp-head .linkbtn { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
 .small { font-size: 12.5px; }
+.checkline { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0; cursor: pointer; line-height: 1.4; }
+.checkline input { margin-top: 3px; flex: none; accent-color: var(--accent); }

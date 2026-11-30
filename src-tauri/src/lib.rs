@@ -1,5 +1,6 @@
 mod focus;
 mod idle;
+mod uninstall;
 
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -339,6 +340,37 @@ fn autostart_set(app: AppHandle, on: bool) -> Result<bool, String> {
     Ok(al.is_enabled().unwrap_or(on))
 }
 
+// ---------- uninstall ----------
+#[derive(Serialize)]
+struct UninstallPreview {
+    /// Every Devtime file/folder that would be deleted.
+    paths: Vec<String>,
+    /// The source-code folder, if Devtime was built from source (only deleted when asked).
+    code_folder: Option<String>,
+    hyprland_lines: bool,
+}
+
+#[tauri::command]
+fn uninstall_preview() -> UninstallPreview {
+    UninstallPreview {
+        paths: uninstall::targets(false).iter().map(|p| p.display().to_string()).collect(),
+        code_folder: uninstall::code_folder().map(|p| p.display().to_string()),
+        hyprland_lines: uninstall::has_hyprland_lines(),
+    }
+}
+
+/// Remove Devtime completely, then quit. The UI saves and uploads the running session first.
+#[tauri::command]
+fn uninstall_app(app: AppHandle, include_code: bool) -> Result<(), String> {
+    let _ = app.autolaunch().disable();
+    uninstall::run(include_code)?;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        app.exit(0);
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
     app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
@@ -439,6 +471,10 @@ async fn host_start(app: AppHandle, port: u16) -> Result<HostStatus, String> {
 }
 
 /// `devtime --check-idle`: prints what idle/focus detection sees for 30 seconds (for troubleshooting).
+pub fn uninstall_cli() {
+    uninstall::cli();
+}
+
 pub fn check_idle() {
     println!("idle method:  {}", idle::method().unwrap_or_else(|| "none".into()));
     println!("focus method: {}", focus::method().unwrap_or_else(|| "none".into()));
@@ -496,6 +532,8 @@ pub fn run() {
             set_hotkey,
             autostart_get,
             autostart_set,
+            uninstall_preview,
+            uninstall_app,
             notify
         ])
         .setup(move |app| {

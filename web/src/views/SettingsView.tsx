@@ -1,12 +1,12 @@
 import { AppWindow, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
-import { autostartGet, autostartSet, hostStart, hostStatus, isDesktop, platformInfo, type HostStatus, type PlatformInfo } from '../platform';
+import { autostartGet, autostartSet, hostStart, hostStatus, isDesktop, platformInfo, uninstallApp, uninstallPreview, type HostStatus, type PlatformInfo, type UninstallPreview } from '../platform';
 import { hotkeyLabel, hotkeyStatus } from '../desktop';
 import { InstallHelp } from '../installs';
 import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
-import { currentProjectId, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
-import { useTracker } from '../tracker';
+import { currentProjectId, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
+import { endForQuit, useTracker } from '../tracker';
 import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../ui';
 
 /** Downloads the newest Windows installer and runs it (also used to update). */
@@ -460,6 +460,7 @@ function About() {
     platformInfo().then(setInfo);
   }, []);
   return (
+    <>
     <Panel title="Devtime">
       <p className="desc">Time tracker for game dev — code, art and everything else. Self-hosted, no accounts anywhere else.</p>
       <Row k="Version">{info?.version ?? '…'}</Row>
@@ -468,6 +469,74 @@ function About() {
         <>
           <p className="desc">To update to the newest version, copy this, paste it into {info.os === 'windows' ? 'PowerShell' : 'Terminal'} and press Enter. Your time, tasks and settings are kept.</p>
           <CopyCommand text={info.os === 'windows' ? WINDOWS_INSTALL : 'devtime-update'} />
+        </>
+      )}
+    </Panel>
+    {isDesktop && info && <Uninstall os={info.os} />}
+    </>
+  );
+}
+
+function Uninstall({ os }: { os: string }) {
+  const s = useSettings();
+  const st = useStore();
+  const [preview, setPreview] = useState<UninstallPreview | null>(null);
+  const [code, setCode] = useState(false);
+  const [hostOk, setHostOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    // Save the running session and upload anything unsynced before the data is deleted.
+    endForQuit();
+    await Promise.race([flushOutbox(), new Promise((r) => setTimeout(r, 3000))]);
+    await uninstallApp(code).catch((e) => {
+      setErr(String(e));
+      setBusy(false);
+    });
+  };
+  return (
+    <Panel title="Uninstall">
+      {!preview ? (
+        <>
+          <p className="desc">Removes Devtime and everything it saved on this computer: your settings, local data, caches, the open-at-login entry{os === 'linux' ? ', the app launcher entry and Devtime’s lines in your Hyprland config' : ''}. Nothing is left behind.</p>
+          <button className="btn danger" onClick={() => void uninstallPreview().then(setPreview).catch((e) => setErr(String(e)))}>
+            <Trash2 size={14} /> Uninstall Devtime…
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="desc">These will be deleted:</p>
+          <div className="copycmd" style={{ display: 'block' }}>
+            <code style={{ display: 'block', paddingTop: 0 }}>
+              {[...preview.paths, ...(preview.hyprland_lines ? ['Devtime’s 2 lines in ~/.config/hypr/hyprland.conf'] : []), ...(os === 'windows' ? ['The Devtime program (via the Windows uninstaller)'] : [])].join('\n') || '—'}
+            </code>
+          </div>
+          {preview.code_folder && (
+            <label className="checkline">
+              <input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} />
+              <span>
+                Also delete the code folder <code className="kbd">{preview.code_folder}</code>. Only needed if you built Devtime yourself. Any code changes there that you haven’t pushed to GitHub are lost.
+              </span>
+            </label>
+          )}
+          {s.hostMode && (
+            <label className="checkline err">
+              <input type="checkbox" checked={hostOk} onChange={(e) => setHostOk(e.target.checked)} />
+              <span>This computer is the host, so this deletes <b>everyone’s</b> tracked time and tasks. To keep them, move the host to another computer first (README: “Moving the host”). I understand.</span>
+            </label>
+          )}
+          {st.pending > 0 && !s.hostMode && <p className="err">{st.pending} change(s) haven’t uploaded yet. Devtime tries to upload them first; if the host is offline they’re lost.</p>}
+          {err && <p className="err">{err}</p>}
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn" onClick={() => setPreview(null)} disabled={busy}>
+              Cancel
+            </button>
+            <button className="btn primary" style={{ background: 'var(--danger)' }} disabled={busy || (s.hostMode && !hostOk)} onClick={() => void go()}>
+              <Trash2 size={14} /> {busy ? 'Removing…' : 'Delete everything and quit'}
+            </button>
+          </div>
         </>
       )}
     </Panel>

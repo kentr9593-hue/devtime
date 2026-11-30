@@ -143,6 +143,19 @@ export async function takeStartupToggle(): Promise<boolean> {
 export async function setHotkey(accel: string) {
   if (isDesktop) await invoke('set_hotkey', { accel });
 }
+export interface UninstallPreview {
+  paths: string[];
+  code_folder: string | null;
+  hyprland_lines: boolean;
+}
+export async function uninstallPreview(): Promise<UninstallPreview> {
+  return invoke<UninstallPreview>('uninstall_preview');
+}
+/** Deletes Devtime and everything it saved, then the app quits. */
+export async function uninstallApp(includeCode: boolean): Promise<void> {
+  await invoke('uninstall_app', { includeCode });
+}
+
 export async function autostartGet(): Promise<boolean> {
   if (!isDesktop) return false;
   return invoke<boolean>('autostart_get').catch(() => false);
