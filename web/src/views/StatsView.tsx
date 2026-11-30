@@ -11,6 +11,7 @@ import { forecast, forecastText } from '../forecast';
 import { streaks } from '../insights';
 import { BestsPanel } from './stats/BestsPanel';
 import { GoalsPanel } from './stats/GoalsPanel';
+import { WishlistPanel } from './stats/WishlistPanel';
 import { TakeCarePanel } from './stats/TakeCarePanel';
 import { WrappedView } from './Wrapped';
 import { ShareCard } from './ShareCard';
@@ -144,6 +145,8 @@ export function StatsView() {
           ))}
         </div>
       </Panel>
+
+      <WishlistPanel />
 
       <Panel icon={<CalendarDays size={18} />} title="Activity">
         <Calendar sessions={sessions} now={now} />

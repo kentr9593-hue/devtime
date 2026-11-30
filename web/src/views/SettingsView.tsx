@@ -1,4 +1,4 @@
-import { AppWindow, Boxes, Bug, Film, FolderGit2, GitBranch, MessageSquare, Info, Server, SunMedium, Timer, User } from 'lucide-react';
+import { AppWindow, Boxes, Bug, Film, FolderGit2, GitBranch, Heart, MessageSquare, Info, Server, SunMedium, Timer, User } from 'lucide-react';
 import { useState } from 'react';
 import { BugReportsPage } from './BugReport';
 import { About } from './settings/about';
@@ -9,10 +9,11 @@ import { DiscordSettings } from './settings/discord';
 import { GithubNotes } from './settings/github';
 import { ProjectFolders } from './settings/projects';
 import { ServerPage } from './settings/server';
+import { SteamSettings } from './settings/steam';
 import { Tracking, Apps } from './settings/tracking';
 import { UnityPage } from './settings/unity';
 
-type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'unity' | 'clips' | 'github' | 'discord' | 'server' | 'appearance' | 'bugs' | 'about';
+type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'unity' | 'clips' | 'github' | 'discord' | 'steam' | 'server' | 'appearance' | 'bugs' | 'about';
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
@@ -24,6 +25,7 @@ export function SettingsView() {
     { id: 'clips', label: 'Clips', icon: Film },
     { id: 'github', label: 'GitHub & notes', icon: GitBranch },
     { id: 'discord', label: 'Discord', icon: MessageSquare },
+    { id: 'steam', label: 'Steam', icon: Heart },
     { id: 'account', label: 'Account', icon: User },
     { id: 'server', label: 'Server', icon: Server },
     { id: 'appearance', label: 'Appearance', icon: SunMedium },
@@ -49,6 +51,7 @@ export function SettingsView() {
           {page === 'clips' && <ClipsPage />}
           {page === 'github' && <GithubNotes />}
           {page === 'discord' && <DiscordSettings />}
+          {page === 'steam' && <SteamSettings />}
           {page === 'bugs' && <BugReportsPage />}
           {page === 'account' && <Account />}
           {page === 'server' && <ServerPage />}

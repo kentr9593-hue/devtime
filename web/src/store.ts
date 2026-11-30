@@ -31,6 +31,12 @@ export interface Project {
   discord_bug_channel?: string;
   /** "ok|<ms>" or "err|<message>" from the host's last look at the bug channel. */
   discord_bug_status?: string;
+  /** Steam (hosts from Update 8 on; undefined on older hosts). */
+  steam_appid?: string;
+  steam_set?: boolean;
+  /** "ok|<ms>" or "err|<message>" from the host's last ask to Steam. */
+  steam_status?: string;
+  steam_discord?: boolean;
 }
 export interface Milestone {
   id: string;

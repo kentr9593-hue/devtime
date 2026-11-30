@@ -20,6 +20,7 @@ const state = {
   sessions: [sess(28, 9, 12), sess(29, 9, 11), sess(30, 9, 13, 'art')],
   tasks: [],
   members: [],
+  projects: [{ id: 'p', name: 'Asteroid Miner' }],
   lastSync: 0,
 };
 vi.mock('../../store', () => ({
@@ -38,6 +39,7 @@ const { loadGoals } = await import('../../goals');
 const { GoalsPanel } = await import('./GoalsPanel');
 const { BestsPanel } = await import('./BestsPanel');
 const { TakeCarePanel } = await import('./TakeCarePanel');
+const { WishlistPanel } = await import('./WishlistPanel');
 
 describe('Stats panels render', () => {
   it('goals panel shows the weekly goal progress', () => {
@@ -66,5 +68,8 @@ describe('Stats panels render', () => {
     expect(renderToStaticMarkup(<TakeCarePanel now={now} />)).toBe('');
     settings.burnout = true;
     state.sessions.pop();
+  });
+  it('wishlist panel stays hidden until Steam is set up', () => {
+    expect(renderToStaticMarkup(<WishlistPanel />)).toBe('');
   });
 });
