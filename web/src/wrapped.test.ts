@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { showWrappedBanner, wrappedCards, type WrappedBlock, type WrappedData } from './wrapped';
+import { describe, expect, it, vi } from 'vitest';
+import { showWrappedBanner, wrappedCards, wrappedTz, type WrappedBlock, type WrappedData } from './wrapped';
 
 const H = 3_600_000;
 const block = (over: Partial<WrappedBlock> = {}): WrappedBlock => ({
@@ -64,5 +64,18 @@ describe('showWrappedBanner', () => {
   it('not once dismissed for that year', () => {
     expect(showWrappedBanner(d(2026, 12, 5), [2026])).toBeNull();
     expect(showWrappedBanner(d(2027, 12, 5), [2026])).toBe(2027);
+  });
+});
+
+describe('wrappedTz', () => {
+  it('uses the offset at New Year (winter in New York), not summer', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    try {
+      expect(wrappedTz(2026)).toBe(-300);
+      vi.stubEnv('TZ', 'Asia/Tokyo');
+      expect(wrappedTz(2026)).toBe(540);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -32,8 +32,13 @@ export interface WrappedCard {
 
 /** null when the host is older and has no Wrapped. */
 export function fetchWrapped(projectId: string, year: number): Promise<WrappedData | null> {
-  const tz = -new Date(year, 6, 1).getTimezoneOffset();
-  return optionalApi<WrappedData>('GET', `/api/projects/${projectId}/wrapped?year=${year}&tz=${tz}`);
+  return optionalApi<WrappedData>('GET', `/api/projects/${projectId}/wrapped?year=${year}&tz=${wrappedTz(year)}`);
+}
+
+/** Minutes to add to UTC for local time, as it is at New Year: both ends of the year then cut at local midnight
+ *  (the server uses one offset for the whole year; only the hour buckets during daylight-saving time shift). */
+export function wrappedTz(year: number): number {
+  return -new Date(year, 0, 1).getTimezoneOffset();
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

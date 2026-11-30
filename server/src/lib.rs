@@ -83,6 +83,8 @@ pub(crate) struct Inner {
     pub(crate) live: Mutex<std::collections::HashMap<(String, String), i64>>,
     /// Lowercase username → (wrong passwords in a row, last wrong one in ms, no more tries before this time in ms).
     login_fails: Mutex<std::collections::HashMap<String, (u32, i64, i64)>>,
+    /// Wakes the Steam poller (when a project's Steam settings change).
+    pub(crate) steam_wake: tokio::sync::Notify,
 }
 type AppState = Arc<Inner>;
 
@@ -124,6 +126,7 @@ fn new_state(conn: Connection, open_registration: bool) -> AppState {
         open_registration,
         live: Mutex::new(Default::default()),
         login_fails: Mutex::new(Default::default()),
+        steam_wake: tokio::sync::Notify::new(),
     })
 }
 

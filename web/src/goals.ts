@@ -51,6 +51,7 @@ export function hitKey(goalId: string, period: Goal['period'], now: number): str
 }
 
 const NOTIFIED = 'devtime.goalsNotified';
+const lastLoad = new Map<string, number>();
 
 export function goalLabel(g: Pick<Goal, 'period' | 'category' | 'target_min'>) {
   const what = g.category ? `${catInfo(g.category).label.toLowerCase()} ` : '';
@@ -63,6 +64,11 @@ export async function checkGoalHits() {
   const pid = currentProjectId();
   if (!st.user || !pid) return;
   const now = Date.now();
+  // Load the goals here too: they must notify even if Stats was never opened. At most once a minute.
+  if (!cache.has(pid) || now - (lastLoad.get(pid) ?? 0) > 60_000) {
+    lastLoad.set(pid, now);
+    await loadGoals(pid);
+  }
   const mine = st.sessions.filter((s) => s.user_id === st.user!.id && s.project_id === pid);
   const goals: Pick<Goal, 'id' | 'period' | 'category' | 'target_min'>[] = [...(cache.get(pid) ?? [])];
   if (st.user.weekly_goal_min > 0) goals.unshift({ id: 'weekly', period: 'week', category: null, target_min: st.user.weekly_goal_min });

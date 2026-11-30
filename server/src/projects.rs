@@ -125,12 +125,18 @@ pub(crate) async fn patch_project(State(s): State<AppState>, headers: HeaderMap,
         // Start from new messages in the newly picked channel.
         db.execute("UPDATE projects SET discord_bug_channel=?1, discord_bug_last='', discord_bug_status='' WHERE id=?2", params![c, id])?;
     }
+    let steam_changed = b.steam_appid.is_some() || b.steam_key.is_some();
     if let Some(a) = b.steam_appid {
         let a = a.trim().to_string();
         if !a.is_empty() && (a.len() > 10 || !a.chars().all(|c| c.is_ascii_digit())) {
             return Err(bad("the Steam app ID is a number (it's in your game's store page address)"));
         }
-        db.execute("UPDATE projects SET steam_appid=?1, steam_status='', steam_min_date='' WHERE id=?2", params![a, id])?;
+        let old: String = db.query_row("SELECT steam_appid FROM projects WHERE id=?1", [&id], |r| r.get(0))?;
+        if old != a {
+            // A different game: its numbers start from scratch instead of mixing with the old one's.
+            db.execute("UPDATE projects SET steam_appid=?1, steam_status='', steam_min_date='' WHERE id=?2", params![a, id])?;
+            db.execute("DELETE FROM wishlist_days WHERE project_id=?1", [&id])?;
+        }
     }
     if let Some(k) = b.steam_key {
         let k = k.trim().to_string();
@@ -141,6 +147,10 @@ pub(crate) async fn patch_project(State(s): State<AppState>, headers: HeaderMap,
     }
     if let Some(v) = b.steam_discord {
         db.execute("UPDATE projects SET steam_discord=?1 WHERE id=?2", params![v as i64, id])?;
+    }
+    if steam_changed {
+        // Check the new settings now instead of at the next half-hour round.
+        s.steam_wake.notify_one();
     }
     if let Some(v) = b.discord_builds {
         db.execute("UPDATE projects SET discord_builds=?1 WHERE id=?2", params![v as i64, id])?;

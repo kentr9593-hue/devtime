@@ -152,26 +152,36 @@ pub(crate) async fn poll_steam(s: &Arc<Inner>) -> usize {
         }
         let (used, result) = poll_project(s, &p, MAX_REQUESTS - total).await;
         total += used;
-        let status = match result {
-            Ok(changed) => {
-                if changed {
-                    bump(s);
-                }
-                format!("ok|{}", now_ms())
-            }
-            Err(e) => format!("err|{e}"),
+        let (status, changed) = match result {
+            Ok(changed) => (format!("ok|{}", now_ms()), changed),
+            Err(e) => (format!("err|{e}"), false),
         };
-        let _ = s.db.lock().unwrap().execute("UPDATE projects SET steam_status=?1 WHERE id=?2", params![status, p.id]);
+        let old: String = {
+            let db = s.db.lock().unwrap();
+            let old = db.query_row("SELECT steam_status FROM projects WHERE id=?1", [&p.id], |r| r.get(0)).unwrap_or_default();
+            let _ = db.execute("UPDATE projects SET steam_status=?1 WHERE id=?2", params![status, p.id]);
+            old
+        };
+        // Apps refresh when the numbers change, or the status does (working ↔ a problem, or a different problem).
+        let kind_or_error = |st: &str| if st.starts_with("ok|") { "ok".to_string() } else { st.to_string() };
+        if changed || kind_or_error(&old) != kind_or_error(&status) {
+            bump(s);
+        }
     }
     total
 }
 
 /// Runs alongside the server (stopped with it).
 pub(crate) async fn run(s: Arc<Inner>) {
-    tokio::time::sleep(Duration::from_secs(20)).await;
+    let mut wait = Duration::from_secs(20);
     loop {
+        // Every 30 minutes, or right away when someone saves Steam settings.
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = s.steam_wake.notified() => {}
+        }
         poll_steam(&s).await;
-        tokio::time::sleep(EVERY).await;
+        wait = EVERY;
     }
 }
 
