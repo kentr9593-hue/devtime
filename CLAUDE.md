@@ -27,10 +27,12 @@ cargo run --release -p devtime-server -- --port 7420 --data ./devtime-data   # s
 cargo test                       # all Rust tests (server integration tests + unit tests in src-tauri)
 cargo test -p devtime-server --test events          # one integration test file
 cargo test -p devtime-server restore_while_clients  # one test by name
-cargo test -p devtime <name>     # src-tauri unit tests (scan.rs, clips.rs, unity.rs); server/src/backup.rs also has unit tests
+cargo test -p devtime <name>     # src-tauri unit tests (scan, clips, unity, timelapse, capture, update); server/src/backup.rs and discord.rs/steam.rs also have unit tests
+npm --prefix web test            # web unit tests (vitest): insights, burnout, goals, Wrapped cards, card layout, Stats panels
+(cd web && npx vitest run src/insights.test.ts)   # one web test file
 ```
 
-There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) is the type check.
+There is no JS linter; `npm run web` (which runs `tsc --noEmit`) is the type check.
 
 - `python3 scripts/unity-meta.py` — run after adding any file under `unity/` (Unity needs a `.meta` per file).
 - Releases attach `install.sh` and `SHA256SUMS.txt`; the in-app updater and `devtime-update` run the release's installer (falling back to `main` only for older releases) and verify downloads against the sums.
@@ -38,7 +40,7 @@ There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) 
 
 ## Architecture
 
-**server/** (`devtime-server`, axum + rusqlite). `lib.rs` has the router, shared state, errors and helpers (`auth`, `require_member`, `bump`); each area is a module (`db.rs` schema/migrations, `accounts.rs`, `projects.rs`, `tasks.rs`, `sessions.rs`, `events.rs`, `bugs.rs`, `web.rs`). Modules start with `use super::*;` and their handlers are `pub(crate)`.
+**server/** (`devtime-server`, axum + rusqlite). `lib.rs` has the router, shared state, errors and helpers (`auth`, `require_member`, `bump`); each area is a module (`db.rs` schema/migrations, `accounts.rs`, `projects.rs`, `tasks.rs`, `sessions.rs`, `events.rs`, `bugs.rs`, `goals.rs`, `wrapped.rs` (yearly summary, read-only), `steam.rs` (daily wishlist poller; `DEVTIME_STEAM_API` / `DEVTIME_STEAM_DELAY_MS` for tests), `web.rs`). Modules start with `use super::*;` and their handlers are `pub(crate)`.
 - Network access: only loopback and Tailscale addresses (`tailnet_or_local` middleware) unless `--any-network`. No CORS layer on purpose. Logins are throttled per username; Argon2 runs in `spawn_blocking`, never while holding the DB mutex.
 - Schema migrations are additive: `CREATE TABLE IF NOT EXISTS` in `SCHEMA`, then `add_column(...)` calls in `open_db`. Add new columns there with a default; never rewrite existing tables.
 - A single global `rev` counter is bumped (`bump()`) on every mutation; clients poll `GET /api/rev` and only refetch when it changes. Any new write handler must call `bump`.
@@ -55,6 +57,7 @@ There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) 
 - `platform.ts`: the only place that calls Tauri `invoke`; every function falls back gracefully when `isDesktop` is false (plain browser). Keep that contract. `window.__devtimeFake` lets browser tests fake idle/focus.
 - `settings.ts`: per-device settings in localStorage (`devtime.settings`), not synced to the server.
 - `tracker.ts`: the timer/idle/auto-category logic. Views live in `web/src/views/`; each Settings page is its own file in `web/src/views/settings/` (shared bits in `shared.tsx`).
+- Goals/streaks/leaderboard (`insights.ts`) and burnout warnings (`burnout.ts` rules, `burnoutWatch.ts` notifications) are computed client-side from the downloaded 120 days; only Wrapped asks the server (`wrapped.ts`). New endpoints are called through `optionalApi` (null on 404/405) so older hosts just hide the feature. Burnout data must never leave the app. The stats card is drawn with canvas in `card.ts`.
 - The offline outbox tags each change with its owner (`<server>|<user id>`) and only uploads it as that account to that server; 4xx refusals go to `state.rejected` (shown in the UI), not the bin.
 - New server fields should be tolerated as absent by the client (older hosts may not have them; see the milestones `.catch` in `store.ts`).
 

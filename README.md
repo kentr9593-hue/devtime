@@ -344,7 +344,7 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
   - drag the edge of a block to fix when it started or ended (for example, if you forgot to stop the timer)
   - click a block to edit it
   - drag across empty space to add time you forgot to track
-- **Stats** (chart icon): hours per day by category, code vs art split, streak, weekly goal, activity calendar, top tasks, team totals. It also shows:
+- **Stats** (chart icon): hours per day by category, code vs art split, goals, personal bests, activity calendar, top tasks, team totals (more below in [Goals, Wrapped and sharing](#goals-wrapped-and-sharing)). It also shows:
   - **Estimates vs. actual:** how long finished tasks really took compared to your estimates, overall and per category
   - **Best hours:** which weekdays and times of day you get the most done, from the last 8 weeks
 - **Milestones** (Tasks page): group tasks into goals like "Vertical slice", each with an optional due date. Every milestone shows a progress bar (tasks done, time spent vs. estimates, days left). Click one to see only its tasks, and pick a task's milestone from the small menu on its card. In an imported list, a heading like `## Milestone: Vertical slice` puts the tasks under it into that milestone.
@@ -352,7 +352,7 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 - **Discord** (Settings → Discord, set up by the project owner): posts to a Discord channel when someone starts working and when they stop (with their time per category), plus a daily summary at an hour you pick. Short breaks and switching categories don't count as stopping. The host computer sends these, so it has to be on. To get the webhook link, right-click your channel in Discord → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**, then paste it in Devtime and click **Send test**.
 - **Team & projects** (people icon): who's working right now, project members, and multiple projects.
 - **Settings → Appearance:** dark/light, accent color, timer font, size.
-- **Timelapse** (Settings → Tracking, off by default): a screenshot every 60 seconds (you choose) while the timer runs and a work app is in front, never in a browser or while you're away. Each day becomes a short video with **Make video**. The bottom bar shows **● Timelapse** while it's taking screenshots, and everything stays on your computer. It needs `grim` (Hyprland/Sway) or `scrot` (X11) for screenshots and `ffmpeg` for videos; Devtime shows the install command if one is missing. On a Mac, allow Screen Recording for Devtime when asked.
+- **Timelapse** (Settings → Tracking, off by default): a screenshot every 60 seconds (you choose) while the timer runs and a work app is in front, never in a browser or while you're away. Each day becomes a short video with **Make video**. The bottom bar shows **● Timelapse** while it's taking screenshots, and everything stays on your computer. It needs `grim` (Hyprland/Sway) or `scrot` (X11) for screenshots and `ffmpeg` for videos; Devtime shows the install command if one is missing. On a Mac, allow Screen Recording for Devtime when asked. Each day can also become a **vertical (9:16) video** for Shorts, Reels and TikTok: **Make vertical** next to the day. **Blurred background** (the default) shows the whole screen in the middle over a blurred copy of itself; **Crop** cuts out the middle of the screen instead.
 - **TODO comments become tasks** (Settings → Projects, on by default once the project's folder is set): `// TODO: tune laser overheating`, `FIXME`, `HACK` and `BUG` comments in your code show up as tasks with their file and line (FIXME and BUG under Testing). Delete the comment and the task is marked done. It checks every 3 minutes, or click **Scan now**. A TODO task you delete in Devtime isn't added back.
 - **Patch notes** (Devlog → **Patch notes**): finished tasks since a date (optionally one milestone, optionally with commits), grouped into New & improved / Fixes / Design & balance / Art & audio, formatted for **Steam** (BBCode), **itch.io / GitHub** (Markdown) or plain text. With an Anthropic key set, **Make it player-friendly** rewrites them for players.
 - **Time per branch and per commit:** sessions remember the git branch you were on (Stats → **By branch**), and commit lists in the devlog show how long each commit took, like `• Add laser VFX #6 (35m)`.
@@ -365,6 +365,39 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 - **Unity:** a Unity package makes play mode count as Testing and records compile/reload waits, builds, console errors, and the scenes and assets you worked on. It also includes an in-game bug report window for playtesters. See [Unity](#13-unity).
 - **Instant replay clips:** keep the last 30–120 seconds of your screen and save them with a key press, then trim, make a vertical or GIF version, or post to Discord. See [Instant replay clips](#14-instant-replay-clips).
 - **Backups (host only):** the host saves a copy of everyone's data once a day and keeps the last 7. They're in a `backups` folder next to `devtime.db`. **Settings → Server → Backups** has **Back up now**, **Open folder**, and **Restore** for each copy. Before restoring, Devtime saves a copy of the current data, so you can undo a restore by restoring that copy. Everyone's Devtime picks up the restored data within a few seconds.
+
+---
+
+### Goals, Wrapped and sharing
+
+**Goals** (Stats → Goals). Your weekly hours goal is the first one. **Add goal** makes more for the project you're on: hours a **day**, **week** or **month**, for any work or for one category ("4h of art a week"). Each goal has a progress bar, and the desktop app sends a notification the first time you reach it each day/week/month. Only you see your goals.
+
+**Streaks and personal bests** (Stats → Personal bests): your current and longest streak, best day, best week, this week compared with your usual (your average over the last 8 weeks), and the most tasks finished in a week. A streak day is a day you met your daily goal (one for any work), or tracked 15 minutes or more if you don't have one. Today never breaks a streak; it only counts once it's over. These use the last 120 days.
+
+**Team leaderboard** (Team page, with 2 or more people): everyone ranked by **how much of their own weekly goal** they've done this week. It doesn't show hours, so working the most doesn't win by itself; someone with a 5-hour goal who did 5 hours beats someone at 30 of 40. People without a weekly goal are listed at the bottom as "no goal set". Hide it with **Hide**, or **Settings → Tracking → Team leaderboard**.
+
+**Wrapped** (Stats → **🎁 Wrapped…**): your year as a set of cards: total time, top category, busiest month, your best weekday and hour, longest streak and longest day, top task, tasks finished, Unity builds and play sessions, and the team's year. Use **Next / Back** or the arrow keys. From December 1 to January 31 a banner on Stats opens this year's (close it with **Not now**). You can open this year or any of the four before it. The host adds up the year, so it needs the host to run this version of Devtime.
+
+**Burnout warnings** (on by default). A friendly notification, and a **Take care** note at the top of Stats, when:
+- you've tracked more than **10 hours** today,
+- you've worked **7 days in a row** without a day off (a day off is under 30 minutes),
+- you've tracked time **between midnight and 5 am** on 3 of the last 7 days, or
+- this week is over **150%** of your usual and over 20 hours.
+
+Each one notifies at most once a day. Change the numbers, turn single warnings off, or turn them all off in **Settings → Tracking → Burnout warnings**. They're worked out on your computer from your own time only: nobody else sees them and they're never sent anywhere (not even in bug reports).
+
+**Sharing a stats card** (Stats → **Share**, or the last Wrapped card): a picture of your **week**, **month** or **year** in your theme colors, **square** (for posts) or **tall** (for stories, Shorts and Reels). Turn **Show my name** off to leave your name out. **Save** puts it in Devtime's `cards` folder (**Open folder** shows it; in a browser it downloads), **Copy image** copies it to paste anywhere, and **Post to Discord** sends it to the project's channel (when the project has Discord set up).
+
+### Steam wishlists
+
+If your game has a Steam page, Devtime can show how many people have it on their wishlist (Stats → **Steam wishlists**: the total, how many were added yesterday, and a chart). Steam only gives these numbers to the game's developers, so the project owner sets it up once in **Settings → Steam**:
+
+1. Copy your **app ID**: the number in your game's store address, like `store.steampowered.com/app/`**`480`**`/`. Paste it in **Steam app ID** and click **Save**.
+2. Go to https://partner.steamgames.com/pub/groups/ (Steamworks → **Users & Permissions** → **Manage Groups**) and click **Create Financial API Group**.
+3. Open the new group. Copy its **Web API key**, paste it in **Financial API key**, and click **Save**. Treat it like a password: Devtime keeps it on the host and never shows it again.
+4. Optional but safer: on that group page, limit the key to the host computer's internet address.
+
+The host asks Steam every 30 minutes. Steam updates the numbers once a day (for the day before, in GMT), and the first time it fetches every day since your page went up, so a long history takes a few minutes. The total is approximate: it's every wishlist add minus removals, purchases and gifts. Turn on **In the daily Discord summary** to add a line like `💜 Wishlists: 1,234 (+15 yesterday)` to the daily Discord post.
 
 ---
 
@@ -609,6 +642,12 @@ grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER
 **"Too many wrong passwords; try again in … seconds"**: after 5 wrong passwords in a row, that account waits a little before the next try (30 seconds, doubling up to 15 minutes). Wait, then type it carefully.
 
 **"Sign-ups are closed on this server"**: ask the host to turn on **Settings → Server → New accounts** while you sign up.
+
+**Settings → Steam says "Steam refused the key"**: the key needs to come from a **Financial API Group** (a normal Steam Web API key won't work). If you limited the key to certain internet addresses, add the host computer's address on the group page.
+
+**Settings → Steam says "Steam doesn't know that app ID"**: check the number in your store page address, and that the key's Steamworks account owns that game.
+
+**No wishlist numbers yet**: Steam only has numbers for days that are over (GMT), and the first fetch can take a few minutes for an older store page. The host has to be running for the numbers to update.
 
 **"N not saved" in the bottom bar**: the server refused some tracked time (for example, you were removed from that project). **Settings → Server** lists each one with the reason, so you can add the time again in History.
 
