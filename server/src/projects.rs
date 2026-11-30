@@ -10,7 +10,7 @@ pub(crate) async fn list_projects(State(s): State<AppState>, headers: HeaderMap)
         "SELECT p.id, p.name, p.color, p.owner_id, (SELECT COUNT(*) FROM members m2 WHERE m2.project_id=p.id), p.github_repo, p.ai_instructions,
             p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour, p.discord_builds,
             p.discord_bot_token<>'', p.discord_bug_channel, p.discord_bug_status,
-            p.steam_appid, p.steam_key<>'', p.steam_status, p.steam_discord
+            p.steam_appid, p.steam_key<>'', p.steam_status, p.steam_discord, p.preset, p.category_labels
          FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=?1 ORDER BY p.created",
     )?;
     let rows = st
@@ -30,7 +30,8 @@ pub(crate) async fn list_projects(State(s): State<AppState>, headers: HeaderMap)
                 "discord_bug_status": r.get::<_, String>(14)?,
                 // The Steam key is never sent back, only whether one is set.
                 "steam_appid": r.get::<_, String>(15)?, "steam_set": r.get::<_, bool>(16)?,
-                "steam_status": r.get::<_, String>(17)?, "steam_discord": r.get::<_, i64>(18)? != 0}))
+                "steam_status": r.get::<_, String>(17)?, "steam_discord": r.get::<_, i64>(18)? != 0,
+                "preset": r.get::<_, String>(19)?, "category_labels": labels_json(&r.get::<_, String>(20)?)}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -53,6 +54,10 @@ pub(crate) struct ProjectBody {
     steam_key: Option<String>,
     /// Add the wishlist line to the daily Discord summary.
     steam_discord: Option<bool>,
+    /// "gamedev", "video", "school", "gaming" or "custom": which category names the project shows.
+    preset: Option<String>,
+    /// Own names for categories, e.g. {"code": "Scripting"}. An empty object clears them.
+    category_labels: Option<std::collections::HashMap<String, String>>,
     /// Discord bot token for reading the bug reports channel ("" = remove).
     discord_bot_token: Option<String>,
     /// Channel id of the bug reports channel.
@@ -124,6 +129,24 @@ pub(crate) async fn patch_project(State(s): State<AppState>, headers: HeaderMap,
         }
         // Start from new messages in the newly picked channel.
         db.execute("UPDATE projects SET discord_bug_channel=?1, discord_bug_last='', discord_bug_status='' WHERE id=?2", params![c, id])?;
+    }
+    if let Some(p) = b.preset {
+        if !PRESETS.contains(&p.as_str()) {
+            return Err(bad("unknown preset"));
+        }
+        db.execute("UPDATE projects SET preset=?1 WHERE id=?2", params![p, id])?;
+    }
+    if let Some(labels) = b.category_labels {
+        let mut clean = serde_json::Map::new();
+        for (cat, label) in labels {
+            let label = label.trim();
+            if !CATEGORIES.contains(&cat.as_str()) || label.is_empty() || label.chars().count() > 24 {
+                return Err(bad("a category name is 1 to 24 characters"));
+            }
+            clean.insert(cat, json!(label));
+        }
+        let stored = if clean.is_empty() { String::new() } else { Value::Object(clean).to_string() };
+        db.execute("UPDATE projects SET category_labels=?1 WHERE id=?2", params![stored, id])?;
     }
     let steam_changed = b.steam_appid.is_some() || b.steam_key.is_some();
     if let Some(a) = b.steam_appid {
@@ -350,4 +373,33 @@ pub(crate) async fn remove_member(State(s): State<AppState>, headers: HeaderMap,
     db.execute("DELETE FROM members WHERE project_id=?1 AND user_id=?2", params![id, uid])?;
     bump(&s);
     Ok(Json(json!({"ok": true})))
+}
+
+// ---------- presets ----------
+pub(crate) const PRESETS: &[&str] = &["gamedev", "video", "school", "gaming", "custom"];
+
+/// A preset's names for the categories, in `CATEGORIES` order. (The app has the same table in presets.ts.)
+fn preset_labels(preset: &str) -> [&'static str; 7] {
+    match preset {
+        "video" => ["Scripting", "Recording", "Editing", "Thumbnails", "Setup", "Publishing", "Other"],
+        "school" => ["Class", "Homework", "Studying", "Reading", "Writing", "Projects", "Other"],
+        "gaming" => ["Playing", "Practice", "Streaming", "Clips & editing", "Setup", "Social", "Other"],
+        _ => ["Code", "Art", "Audio", "Design", "Testing", "Planning", "Other"],
+    }
+}
+
+fn labels_json(stored: &str) -> Value {
+    serde_json::from_str::<Value>(stored).ok().filter(Value::is_object).unwrap_or_else(|| json!({}))
+}
+
+/// What this project calls a category: its own name for it, else the preset's.
+pub(crate) fn category_label(db: &Connection, project: &str, category: &str) -> String {
+    let (preset, own): (String, String) = db
+        .query_row("SELECT preset, category_labels FROM projects WHERE id=?1", [project], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap_or_default();
+    if let Some(name) = labels_json(&own)[category].as_str() {
+        return name.to_string();
+    }
+    let i = CATEGORIES.iter().position(|c| *c == category).unwrap_or(CATEGORIES.len() - 1);
+    preset_labels(&preset)[i].to_string()
 }

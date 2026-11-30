@@ -81,6 +81,8 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "projects", "steam_status", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "projects", "steam_discord", "INTEGER NOT NULL DEFAULT 1")?;
     add_column(&c, "projects", "steam_min_date", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "preset", "TEXT NOT NULL DEFAULT 'gamedev'")?;
+    add_column(&c, "projects", "category_labels", "TEXT NOT NULL DEFAULT ''")?;
     number_tasks(&c)?;
     Ok(c)
 }

@@ -5,7 +5,7 @@
 //! Short breaks and category/project splits don't count as stopping: someone has "stopped" after 10
 //! minutes without a running session.
 
-use crate::{now_ms, Inner};
+use crate::{category_label, now_ms, Inner};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::Arc;
 use std::time::Duration;
@@ -120,14 +120,6 @@ pub(crate) fn dur(ms: i64) -> String {
     }
 }
 
-fn cat_label(c: &str) -> String {
-    let mut s = c.to_string();
-    if let Some(f) = s.get_mut(0..1) {
-        f.make_ascii_uppercase();
-    }
-    s
-}
-
 fn user_name(db: &Connection, user: &str) -> String {
     db.query_row("SELECT display_name FROM users WHERE id=?1", [user], |r| r.get(0)).unwrap_or_else(|_| "Someone".into())
 }
@@ -164,7 +156,7 @@ pub(crate) fn on_running(s: &Inner, db: &Connection, project: &str, user: &str, 
         .and_then(|t| db.query_row("SELECT num, title FROM tasks WHERE id=?1", [t], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).ok())
         .map(|(n, t)| if n > 0 { format!(" · #{n} {t}") } else { format!(" · {t}") })
         .unwrap_or_default();
-    post(h.url, format!("🟢 **{}** started working on **{}**: {}{task}", user_name(db, user), h.name, cat_label(category)));
+    post(h.url, format!("🟢 **{}** started working on **{}**: {}{task}", user_name(db, user), h.name, category_label(db, project, category)));
 }
 
 /// Time per category for a user in a project since `from` (running sessions count up to their last heartbeat).
@@ -201,7 +193,7 @@ pub(crate) fn tick(s: &Inner) {
             continue;
         }
         if let Some(h) = hook(&db, &project).filter(|h| h.live) {
-            let parts: Vec<String> = cats.iter().map(|(c, t)| format!("{} {}", cat_label(c), dur(*t))).collect();
+            let parts: Vec<String> = cats.iter().map(|(c, t)| format!("{} {}", category_label(&db, &project, c), dur(*t))).collect();
             post(h.url, format!("⚪ **{}** stopped after **{}** ({})", user_name(&db, &user), dur(total), parts.join(" · ")));
         }
     }
@@ -248,7 +240,7 @@ fn daily(db: &Connection, now: i64) {
             crate::backup::weekday_date(days),
             dur(total),
             people.iter().map(|(n, t)| format!("{n} {}", dur(*t))).collect::<Vec<_>>().join(" · "),
-            cats.iter().map(|(c, t)| format!("{} {}", cat_label(c), dur(*t))).collect::<Vec<_>>().join(" · ")
+            cats.iter().map(|(c, t)| format!("{} {}", category_label(db, &pid, c), dur(*t))).collect::<Vec<_>>().join(" · ")
         );
         if !done.is_empty() {
             msg += &format!("\n✅ Finished: {}", done.join(", "));
@@ -582,6 +574,22 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(600)).await;
         let msgs = got.lock().unwrap().clone();
         assert!(msgs.iter().any(|m| m.starts_with("📊")) && !msgs.iter().any(|m| m.contains("Wishlists")), "{msgs:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn posts_use_the_projects_names() {
+        let d = std::env::temp_dir().join(format!("devtime-dc-preset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
+             INSERT INTO projects(id,name,owner_id,created,preset,category_labels) VALUES('p','Channel','u',0,'video','{\"art\":\"Filming\"}');",
+        )
+        .unwrap();
+        assert_eq!(category_label(&conn, "p", "code"), "Scripting", "from the preset");
+        assert_eq!(category_label(&conn, "p", "art"), "Filming", "custom name wins");
+        assert_eq!(category_label(&conn, "nope", "code"), "Code");
         let _ = std::fs::remove_dir_all(&d);
     }
 
