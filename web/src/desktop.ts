@@ -1,7 +1,8 @@
 // Desktop-only wiring: the tray menu, the start/stop and clip hotkeys, `logbook --toggle` / `--clip`, and reminders.
 import { w } from './words';
 import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
-import { getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
+import { featureOn, getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
+import { dropMarker, startMarkers } from './markers';
 import { getClips, saveClip, subscribeClips } from './clips';
 import { checkGoalHits } from './goals';
 import { checkBurnoutNotify } from './burnoutWatch';
@@ -39,6 +40,7 @@ function pushTray() {
   const s = getSettings();
   const taskId = tr.template.taskId;
   void setTrayState({
+    markers: featureOn(s, 'recordings'),
     labels: Object.fromEntries((['startTracking', 'stopTracking', 'notTracking', 'autoTracking', 'workingOn', 'task', 'noTask', 'openApp', 'quitApp', 'clipThat', 'addMarker'] as const).map((k) => [k, w(k)])),
     logged_in: loggedInAndReady(),
     running: !!tr.running,
@@ -67,6 +69,7 @@ async function handleAction(action: string) {
     return;
   }
   if (action === 'clip') return void saveClip();
+  if (action === 'marker' || action === 'marker-note') return void dropMarker(action === 'marker-note');
   if (!loggedInAndReady()) return;
   const [kind, value] = [action.split(':')[0], action.slice(action.indexOf(':') + 1)];
   if (action === 'toggle') toggle();
@@ -83,7 +86,9 @@ let hotkeyWanted: string | null = null;
 let wayland = false;
 async function applyHotkey() {
   const s = getSettings();
-  const accel = `${s.hotkey}|${s.clips ? s.clipHotkey : ''}`;
+  const markers = featureOn(s, 'recordings');
+  const keys = [s.hotkey, s.clips ? s.clipHotkey : '', markers ? s.markerHotkey : '', markers ? s.markerNoteHotkey : ''] as const;
+  const accel = keys.join('|');
   if (accel === hotkeyWanted) return;
   hotkeyWanted = accel;
   if (wayland) {
@@ -93,7 +98,7 @@ async function applyHotkey() {
     return;
   }
   try {
-    await setHotkeys(s.hotkey, s.clips ? s.clipHotkey : '');
+    await setHotkeys(...keys);
     hotkeyStatus.ok = true;
     hotkeyStatus.message = '';
   } catch (e) {
@@ -171,6 +176,7 @@ export function startDesktop() {
   });
   pushTray();
   void onTrayAction((a) => void handleAction(a));
+  startMarkers();
 
   void platformInfo().then((info) => {
     os = info.os;

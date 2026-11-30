@@ -97,3 +97,25 @@ fn windows_app() -> Option<String> {
         (!s.is_empty()).then_some(s)
     }
 }
+
+/// Is a full-screen window in front? Only Hyprland can say; elsewhere false.
+pub fn fullscreen_in_front() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && Command::new("hyprctl").args(["activewindow", "-j"]).output().is_ok_and(|o| is_fullscreen(&String::from_utf8_lossy(&o.stdout)))
+}
+
+fn is_fullscreen(json: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return false };
+    v["fullscreen"].as_bool().unwrap_or_else(|| v["fullscreen"].as_i64().unwrap_or(0) != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hyprland_fullscreen() {
+        assert!(super::is_fullscreen(r#"{"class":"x","fullscreen":2}"#));
+        assert!(super::is_fullscreen(r#"{"fullscreen":true}"#));
+        assert!(!super::is_fullscreen(r#"{"fullscreen":0}"#));
+        assert!(!super::is_fullscreen(r#"{"fullscreen":false}"#));
+        assert!(!super::is_fullscreen("not json"));
+    }
+}

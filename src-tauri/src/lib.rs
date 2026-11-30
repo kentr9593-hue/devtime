@@ -6,6 +6,7 @@ mod host;
 mod idle;
 mod migrate;
 mod obs;
+mod recordings;
 mod scan;
 mod system;
 mod timelapse;
@@ -93,7 +94,7 @@ pub fn check_idle() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
-    let start_hidden = args.iter().any(|a| a == "--hidden" || a == "--toggle" || a == "--clip");
+    let start_hidden = args.iter().any(|a| a == "--hidden" || a == "--toggle" || a == "--clip" || a == "--marker" || a == "--marker-note");
     if args.iter().any(|a| a == "--toggle") {
         STARTUP_TOGGLE.store(true, Ordering::SeqCst);
     }
@@ -105,8 +106,8 @@ pub fn run() {
                 if let Err(e) = app.emit("tray-action", "toggle".to_string()) {
                     eprintln!("devtime: couldn't pass --toggle to the window: {e}");
                 }
-            } else if argv.iter().any(|a| a == "--clip") {
-                let _ = app.emit("tray-action", "clip".to_string());
+            } else if let Some(flag) = ["--clip", "--marker", "--marker-note"].into_iter().find(|f| argv.iter().any(|a| a == f)) {
+                let _ = app.emit("tray-action", flag.trim_start_matches('-').to_string());
             } else if !argv.iter().any(|a| a == "--hidden") {
                 show(app);
             }
@@ -117,8 +118,10 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        let is_clip = tray::CLIP_KEY.lock().unwrap().as_ref() == Some(shortcut);
-                        let _ = app.emit("tray-action", if is_clip { "clip" } else { "toggle" }.to_string());
+                        let action = tray::KEYS.lock().unwrap().iter().find(|(k, _)| k == shortcut).map(|(_, a)| *a);
+                        if let Some(action) = action {
+                            let _ = app.emit("tray-action", action.to_string());
+                        }
                     }
                 })
                 .build(),
@@ -172,6 +175,16 @@ pub fn run() {
             capture::card_post,
             obs::obs_status,
             obs::obs_connect,
+            recordings::marker_drop,
+            recordings::marker_pending,
+            recordings::recording_list,
+            recordings::recording_start,
+            recordings::recording_stop,
+            recordings::marker_update,
+            recordings::marker_delete,
+            recordings::recording_delete,
+            recordings::recording_open_folder,
+            recordings::marker_image,
             unity_status,
             system::autostart_get,
             system::autostart_set,
@@ -202,9 +215,12 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Closing the window hides it so tracking keeps running; quit from the tray.
+            // (The marker label box really closes.)
             if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .build(tauri::generate_context!())

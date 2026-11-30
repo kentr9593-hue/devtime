@@ -86,6 +86,14 @@ export interface Settings {
   presetChosen: boolean;
   /** Count time per app, all day (this computer only). */
   screenTime: boolean;
+  /** Recording markers. */
+  markerHotkey: string;
+  markerNoteHotkey: string;
+  markerScreenshots: boolean;
+  obsEnabled: boolean;
+  obsUrl: string;
+  obsPassword: string;
+  obsChapters: boolean;
   /** Pirate wording for the main words. */
   pirate: boolean;
   /** Vertical timelapse: the whole screen on a blurred background, or the centre cut out. */
@@ -183,6 +191,13 @@ const defaults: Settings = {
   features: {},
   presetChosen: false,
   screenTime: false,
+  markerHotkey: 'CmdOrCtrl+Alt+M',
+  markerNoteHotkey: 'CmdOrCtrl+Alt+Shift+M',
+  markerScreenshots: false,
+  obsEnabled: false,
+  obsUrl: 'ws://localhost:4455',
+  obsPassword: '',
+  obsChapters: true,
   pirate: false,
   timelapseVertical: 'vertical-blur',
   breakMinutes: 90,

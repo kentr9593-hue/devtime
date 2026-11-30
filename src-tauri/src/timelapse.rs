@@ -111,6 +111,36 @@ pub fn capture(root: &Path, day: &str, name: &str) -> Result<String, String> {
     Ok(o)
 }
 
+/// A screenshot of the window in front, where the system can tell which that is (Hyprland, Windows);
+/// elsewhere the screen (Mac asks for Screen Recording permission first).
+pub fn capture_window(out: &Path) -> Result<(), String> {
+    let o = out.display().to_string();
+    let hyprland = cfg!(target_os = "linux") && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+    let mut cmd = if hyprland && on_path("grim") {
+        let json = Command::new("hyprctl").args(["activewindow", "-j"]).output().map_err(|e| e.to_string())?;
+        let region = window_region(&String::from_utf8_lossy(&json.stdout)).ok_or("no window in front")?;
+        let mut c = Command::new("grim");
+        c.args(["-g", &region, "-t", "jpeg", "-q", "80", &o]);
+        c
+    } else {
+        // The same tools as the timelapse, into a temporary day folder.
+        let tmp = std::env::temp_dir().join(format!("logbook-shot-{}", std::process::id()));
+        let shot = capture(&tmp, "0", "0")?;
+        let moved = std::fs::copy(&shot, out).map(|_| ()).map_err(|e| e.to_string());
+        let _ = std::fs::remove_dir_all(&tmp);
+        return moved;
+    };
+    let ok = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string())?.success();
+    if ok && out.is_file() { Ok(()) } else { Err("the screenshot didn't work".into()) }
+}
+
+/// grim's "x,y wxh" for the window `hyprctl activewindow -j` describes.
+fn window_region(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let n = |key: &str, i: usize| v[key][i].as_i64();
+    Some(format!("{},{} {}x{}", n("at", 0)?, n("at", 1)?, n("size", 0)?, n("size", 1)?))
+}
+
 fn focused_monitor() -> Option<String> {
     let out = Command::new("hyprctl").args(["monitors", "-j"]).output().ok()?;
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
@@ -220,6 +250,12 @@ mod tests {
     fn size(p: &Path) -> String {
         let out = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0"]).arg(p).output().unwrap();
         String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn hyprland_window_region() {
+        assert_eq!(window_region(r#"{"at":[10,20],"size":[800,600]}"#).as_deref(), Some("10,20 800x600"));
+        assert_eq!(window_region("{}"), None);
     }
 
     /// Vertical videos from a few half-size frames, in both styles.

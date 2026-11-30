@@ -55,6 +55,9 @@ pub(crate) struct TrayState {
     /// Seconds kept by the instant-replay buffer while it's running (0 = off).
     #[serde(default)]
     clip_seconds: u32,
+    /// Recording markers are shown: adds "Add marker".
+    #[serde(default)]
+    markers: bool,
 }
 
 pub(crate) static STATUS_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
@@ -106,6 +109,9 @@ pub(crate) fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Resu
             auto.append(&CheckMenuItem::with_id(app, "idle:custom", format!("Pause after {} min idle (custom)", st.idle_minutes), false, true, None::<&str>)?)?;
         }
         menu.append(&auto)?;
+        if st.markers {
+            menu.append(&MenuItem::with_id(app, "marker", word("addMarker", "Add marker"), true, None::<&str>)?)?;
+        }
         if st.clip_seconds > 0 {
             menu.append(&MenuItem::with_id(app, "clip", format!("Clip that (last {}s)", st.clip_seconds), true, None::<&str>)?)?;
         }
@@ -172,30 +178,29 @@ pub fn take_startup_toggle() -> bool {
 }
 
 // ---------- hotkey, autostart, notifications ----------
-pub(crate) static CLIP_KEY: Mutex<Option<Shortcut>> = Mutex::new(None);
+/// The registered keys and the "tray-action" each one sends.
+pub(crate) static KEYS: Mutex<Vec<(Shortcut, &'static str)>> = Mutex::new(Vec::new());
 
-/// Registers the start/stop hotkey and the "Clip that" hotkey (either may be empty = off).
-/// Errors name which one the system refused.
+/// Registers the global keys (any may be empty = off). Errors name which one the system refused.
 #[tauri::command]
-pub fn set_hotkeys(app: AppHandle, toggle: String, clip: String) -> Result<(), String> {
+pub fn set_hotkeys(app: AppHandle, toggle: String, clip: String, marker: Option<String>, marker_note: Option<String>) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    *CLIP_KEY.lock().unwrap() = None;
+    let mut keys = KEYS.lock().unwrap();
+    keys.clear();
     let mut errs = Vec::new();
-    let toggle = toggle.trim();
-    if !toggle.is_empty() {
-        if let Err(e) = gs.register(toggle) {
-            errs.push(format!("start/stop key: {e}"));
+    let wanted = [(toggle, "toggle", "start/stop key"), (clip, "clip", "clip key"), (marker.unwrap_or_default(), "marker", "marker key"), (marker_note.unwrap_or_default(), "marker-note", "marker label key")];
+    for (key, action, name) in wanted {
+        let key = key.trim();
+        if key.is_empty() {
+            continue;
         }
-    }
-    let clip = clip.trim();
-    if !clip.is_empty() {
-        match clip.parse::<Shortcut>() {
+        match key.parse::<Shortcut>() {
             Ok(sc) => match gs.register(sc) {
-                Ok(()) => *CLIP_KEY.lock().unwrap() = Some(sc),
-                Err(e) => errs.push(format!("clip key: {e}")),
+                Ok(()) => keys.push((sc, action)),
+                Err(e) => errs.push(format!("{name}: {e}")),
             },
-            Err(e) => errs.push(format!("clip key: {e}")),
+            Err(e) => errs.push(format!("{name}: {e}")),
         }
     }
     if errs.is_empty() {

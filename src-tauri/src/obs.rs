@@ -234,6 +234,7 @@ pub fn obs_status() -> ObsStatus {
 pub fn obs_connect(app: tauri::AppHandle, url: String, password: String) {
     use tauri::Emitter;
     connect(url, password, move |e| {
+        crate::recordings::on_obs_event(&app, &e);
         let _ = app.emit("obs", e);
     });
 }

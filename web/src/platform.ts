@@ -122,6 +122,8 @@ export interface TrayState {
   auto_category: boolean;
   /** Seconds the instant-replay buffer keeps (0 = not running): shows "Clip that" in the menu. */
   clip_seconds: number;
+  /** Recording markers are shown: adds "Add marker". */
+  markers: boolean;
   /** The menu's words (pirate wording changes them); missing ones are the plain English. */
   labels?: Record<string, string>;
 }
@@ -143,9 +145,9 @@ export async function takeStartupToggle(): Promise<boolean> {
   if (!isDesktop) return false;
   return invoke<boolean>('take_startup_toggle').catch(() => false);
 }
-/** Registers the start/stop and "Clip that" hotkeys. Rejects with a message if the system won't allow one. */
-export async function setHotkeys(toggle: string, clip: string) {
-  if (isDesktop) await invoke('set_hotkeys', { toggle, clip });
+/** Registers the global keys ("" = off). Rejects with a message if the system won't allow one. */
+export async function setHotkeys(toggle: string, clip: string, marker: string, markerNote: string) {
+  if (isDesktop) await invoke('set_hotkeys', { toggle, clip, marker, markerNote });
 }
 // ---------- project folders ----------
 export interface FolderInfo {
@@ -342,4 +344,58 @@ export async function uploadFile(server: string, token: string, project: string,
     const err = await res.json().catch(() => null);
     throw new Error(err?.error ?? `the server answered ${res.status}`);
   }
+}
+
+// ---------- recordings, markers and OBS ----------
+export interface Marker {
+  id: string;
+  at_ms: number;
+  label: string;
+  auto: boolean;
+  note: string;
+  screenshot: string | null;
+}
+export interface Recording {
+  id: string;
+  source: 'obs' | 'manual';
+  started: number;
+  ended: number | null;
+  path: string | null;
+  markers: Marker[];
+}
+export interface ObsStatus {
+  connected: boolean;
+  error: string | null;
+  recording: boolean;
+  streaming: boolean;
+  record_path: string | null;
+  can_chapter: boolean;
+}
+export const markerDrop = (task: string | null, screenshot: boolean, chapter: boolean, note: boolean) =>
+  invoke<{ recording: string; marker: string; label: string; skipped_note: boolean }>('marker_drop', { task, screenshot, chapter, note });
+export const markerPending = () => invoke<[string, string, string] | null>('marker_pending');
+export const recordingList = () => invoke<Recording[]>('recording_list');
+export const recordingStart = () => invoke<void>('recording_start');
+export const recordingStop = () => invoke<void>('recording_stop');
+export const markerUpdate = (recording: string, marker: string, label: string | null, note: string | null) => invoke<void>('marker_update', { recording, marker, label, note });
+export const markerDelete = (recording: string, marker: string) => invoke<void>('marker_delete', { recording, marker });
+export const recordingDelete = (recording: string) => invoke<void>('recording_delete', { recording });
+export const recordingOpenFolder = (recording?: string) => invoke<void>('recording_open_folder', { recording: recording ?? null });
+export const markerImage = (recording: string, marker: string) => invoke<string>('marker_image', { recording, marker });
+export const obsStatus = () => invoke<ObsStatus>('obs_status');
+export const obsConnect = (url: string, password: string) => invoke<void>('obs_connect', { url, password });
+/** Call `cb` whenever a recording or marker changes. Returns a stop function. */
+export async function onRecordingsChanged(cb: () => void): Promise<() => void> {
+  if (!isDesktop) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen('recordings', cb);
+}
+/** "main", or "marker-note" for the little label box. */
+export function windowLabel(): string {
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__;
+  return internals?.metadata?.currentWindow?.label ?? 'main';
+}
+export async function closeThisWindow() {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().close();
 }
