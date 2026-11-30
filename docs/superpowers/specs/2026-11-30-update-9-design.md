@@ -22,7 +22,7 @@ Devtime grows from a game-dev time tracker into **Logbook**, a tracker for anyon
 - No full translation system. Pirate wording covers key words, not every sentence.
 - No recording or video capture by Logbook itself (OBS or another recorder does that; instant replay clips are unchanged).
 - Screen time and markers aren't synced to the host.
-- No GitHub repo rename (installed updaters use the `devtime` repo URL).
+- Renaming the GitHub repo is not done by this update's code; the maintainer renames it after releasing Update 9 (see "GitHub repo rename").
 
 ## Anti-goals (would make it a failure even if it works)
 
@@ -35,7 +35,7 @@ Devtime grows from a game-dev time tracker into **Logbook**, a tracker for anyon
 
 ## Constraints
 
-- **Keep the internal app ID** `dev.robertkent.devtime`: it decides the data folder and the saved browser data, so everything carries over. Also keep: localStorage keys (`devtime.*`), `devtime.db` and backup file names (`devtime-…db`, which `backup::Kind::of` requires), `DEVTIME_*` environment variables, crate and module names, the Unity package ID `com.devtime.bridge`, the GitHub repo `kentr9593-hue/devtime`, and the Unity bridge file location.
+- **Keep the internal app ID** `dev.robertkent.devtime`: it decides the data folder and the saved browser data, so everything carries over. Also keep: localStorage keys (`devtime.*`), `devtime.db` and backup file names (`devtime-…db`, which `backup::Kind::of` requires), `DEVTIME_*` environment variables, crate and module names, the Unity package ID `com.devtime.bridge`, and the Unity bridge file location. The GitHub repo is renamed later by the maintainer (below); the code is made ready for it.
 - Server rules from CLAUDE.md: additive schema only, `bump()` on writes, new endpoints called through `optionalApi` so older hosts hide features instead of erroring.
 - Category IDs stay `code, art, audio, design, testing, planning, other` in the database and API. Presets only change what's shown.
 - User-facing text in the README's plain style. README updated for every feature.
@@ -80,6 +80,13 @@ The maintainer picked A and C.
 - Existing release downloads keep their old names, so the updater in already-installed apps still finds the newest release. **Builder's call:** confirm `install.sh`, `run_update` and `release.yml` handle both old and new asset names for one release cycle (publish both names, or teach old updaters through the installer they download).
 
 **Logo and icon:** keep the current icon (the maintainer may change it later).
+
+**GitHub repo rename (`kentr9593-hue/devtime` → `kentr9593-hue/logbook`).** GitHub redirects renamed repos for web pages, git and the API, but it doesn't document whether `releases/latest/download/…` and `raw.githubusercontent.com` links redirect. So:
+1. In this update, every place that finds updates or the installer tries `kentr9593-hue/logbook` first, then falls back to `kentr9593-hue/devtime`: `update.rs` (`check_update`, `run_update`, `check_download`), `install.sh` (`DOWNLOADS`, `RAW_SCRIPT`, the source repo and the `logbook-update` script), and the Windows PowerShell command in the README. A 404 from the new name means "try the old one".
+2. Update 9 is released from the `devtime` repo as usual, so existing Devtime installs find it.
+3. Afterwards the maintainer renames the repo on GitHub, then checks an old download link with `curl -sIL` to see whether redirects work. Updated copies don't need the redirect.
+4. Never create a new repo named `devtime` afterwards (it breaks GitHub's redirects).
+5. README install and update commands use the new repo name, with a note to use the old command if the new one fails before the rename.
 
 ### 2. Presets
 
