@@ -29,6 +29,7 @@ mod bugs;
 mod db;
 mod discord;
 mod events;
+mod goals;
 mod projects;
 mod sessions;
 mod tasks;
@@ -39,6 +40,7 @@ use bugs::*;
 pub use db::open_db;
 use db::*;
 use events::*;
+use goals::*;
 use projects::*;
 use sessions::*;
 use tasks::*;
@@ -140,6 +142,8 @@ fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/discord/test", post(discord_test))
         .route("/api/projects/{id}/discord/file", post(discord_file).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)))
         .route("/api/projects/{id}/events", get(list_events).post(add_events))
+        .route("/api/projects/{id}/goals", get(list_goals).post(create_goal))
+        .route("/api/goals/{id}", axum::routing::patch(patch_goal).delete(delete_goal))
         .route("/api/projects/{id}/milestones", get(list_milestones).post(create_milestone))
         .route("/api/milestones/{id}", axum::routing::patch(patch_milestone).delete(delete_milestone))
         .route("/api/bugs", get(list_bugs).post(create_bug))

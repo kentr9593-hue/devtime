@@ -37,6 +37,10 @@ CREATE INDEX IF NOT EXISTS sessions_task ON sessions(task_id);
 CREATE INDEX IF NOT EXISTS sessions_user_proj ON sessions(user_id, project_id, start);
 CREATE INDEX IF NOT EXISTS tasks_proj ON tasks(project_id);
 CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id);
+CREATE TABLE IF NOT EXISTS goals(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, period TEXT NOT NULL, category TEXT,
+  target_min INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS goals_user_proj ON goals(user_id, project_id);
 CREATE TABLE IF NOT EXISTS server_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bug_links(message_id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   task_id TEXT NOT NULL, channel_id TEXT NOT NULL, created INTEGER NOT NULL, replied INTEGER NOT NULL DEFAULT 0);
