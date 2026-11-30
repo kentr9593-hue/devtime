@@ -28,6 +28,9 @@ pub struct Recording {
     pub id: String,
     /// "obs" or "manual"
     pub source: String,
+    /// Which OBS clock the markers count on: "record" (the video file) or "stream".
+    #[serde(default)]
+    pub clock: Option<String>,
     pub started: i64,
     #[serde(default)]
     pub ended: Option<i64>,
@@ -84,7 +87,7 @@ fn new_recording(root: &Path, source: &str, started: i64, path: Option<String>) 
         id = format!("{}-{n}", started.max(0));
         n += 1;
     }
-    let r = Recording { id, source: source.into(), started, ended: None, path, markers: Vec::new() };
+    let r = Recording { id, source: source.into(), clock: None, started, ended: None, path, markers: Vec::new() };
     save(root, &r)?;
     Ok(r)
 }
@@ -109,30 +112,80 @@ pub fn end(root: &Path, id: &str, ended: i64, path: Option<String>) -> Result<()
     close(root, read(root, id)?, ended, path)
 }
 
+/// Start an OBS recording on a clock ("record" or "stream"), ending any that was open.
+fn start_obs(root: &Path, clock: &str, now: i64, started: i64, path: Option<String>) -> Result<(), String> {
+    let _l = lock();
+    if let Some(old) = current(root) {
+        close(root, old, now, None)?;
+    }
+    let mut r = new_recording(root, "obs", started, path)?;
+    r.clock = Some(clock.into());
+    save(root, &r)
+}
+
+/// Keep recordings in step with OBS. `fresh`: OBS just started or stopped `kind`. Otherwise this is
+/// what OBS says right after (re)connecting, with its time `ms`: something may have been missed.
+pub fn on_obs(root: &Path, now: i64, kind: &str, active: bool, fresh: bool, ms: Option<i64>, path: Option<String>) {
+    let open = current(root).filter(|r| r.source == "obs");
+    let same = open.as_ref().filter(|r| r.clock.as_deref() == Some(kind));
+    if !active {
+        if let Some(r) = same {
+            let _ = end(root, &r.id, now, path);
+        }
+        return;
+    }
+    // Markers belong to the video file's clock when there is one.
+    if kind == "stream" && open.as_ref().is_some_and(|r| r.clock.as_deref() == Some("record")) {
+        return;
+    }
+    if let Some(r) = same.filter(|_| !fresh) {
+        // Still the same recording? Its clock mustn't have gone back, or have started much later than we thought.
+        let last = r.markers.iter().map(|m| m.at_ms).max().unwrap_or(0);
+        if ms.is_none_or(|ms| ms + 5_000 >= last && now - ms <= r.started + 60_000) {
+            return;
+        }
+    }
+    let _ = start_obs(root, kind, now, now - ms.unwrap_or(0), path);
+}
+
+/// The tray's Start/Stop recording. True if one is running now.
+pub fn toggle_manual(root: &Path, now: i64) -> Result<bool, String> {
+    match current(root) {
+        Some(r) => end(root, &r.id, now, None).map(|_| false),
+        None => start(root, "manual", now, None).map(|_| true),
+    }
+}
+
 /// The label for a marker nobody typed: the window in front, else the task, shortened ("" = none).
 pub fn auto_label(window: Option<&str>, task: Option<&str>) -> String {
     let text = [window, task].into_iter().flatten().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ")).find(|s| !s.is_empty()).unwrap_or_default();
     text.chars().take(60).collect()
 }
 
-/// Drop a marker at `now`. `obs_ms` is OBS's own time when it is recording or streaming. With no
+/// Drop a marker at `now`. `obs` is which clock OBS is using and its time. With no
 /// recording running, one starts. `screenshot` is a JPEG. An empty label becomes "Marker N".
-pub fn add_marker(root: &Path, now: i64, obs_ms: Option<i64>, label: &str, auto: bool, screenshot: Option<Vec<u8>>) -> Result<(Recording, Marker), String> {
+pub fn add_marker(root: &Path, now: i64, obs: Option<(&str, i64)>, label: &str, auto: bool, screenshot: Option<Vec<u8>>) -> Result<(Recording, Marker), String> {
     let _l = lock();
-    let source = if obs_ms.is_some() { "obs" } else { "manual" };
+    let obs_ms = obs.map(|o| o.1);
+    let source = if obs.is_some() { "obs" } else { "manual" };
     let mut open = current(root);
     if let Some(r) = &open {
         let last = r.started + r.markers.iter().map(|m| m.at_ms).max().unwrap_or(0);
         let forgotten = r.source == "manual" && now - last > FORGOTTEN_MS;
-        // OBS markers don't belong to a manual recording (and the other way round).
-        if forgotten || (obs_ms.is_some() && r.source != "obs") {
+        // A recording only takes markers timed on its own clock.
+        let other_clock = r.source != source || obs.is_some_and(|(clock, _)| r.clock.as_deref() != Some(clock));
+        if forgotten || other_clock {
             close(root, r.clone(), last.max(r.started), None)?;
             open = None;
         }
     }
     let mut rec = match open {
         Some(r) => r,
-        None => new_recording(root, source, now - obs_ms.unwrap_or(0), None)?,
+        None => {
+            let mut r = new_recording(root, source, now - obs_ms.unwrap_or(0), None)?;
+            r.clock = obs.map(|o| o.0.to_string());
+            r
+        }
     };
     let at_ms = obs_ms.unwrap_or(now - rec.started).max(0);
     let n = rec.markers.len() + 1;
@@ -214,7 +267,7 @@ pub async fn marker_drop(app: AppHandle, task: Option<String>, screenshot: bool,
     let dir = root(&app)?;
     let pressed = now_ms();
     let obs = crate::obs::shared();
-    let obs_ms = obs.output_time_ms().await;
+    let obs_time = obs.output_time().await;
     let (window, shot, fullscreen) = tauri::async_runtime::spawn_blocking(move || {
         let window = crate::focus::active_app();
         let shot = screenshot.then(|| {
@@ -228,8 +281,8 @@ pub async fn marker_drop(app: AppHandle, task: Option<String>, screenshot: bool,
     .await
     .map_err(|e| e.to_string())?;
     let label = auto_label(window.as_deref(), task.as_deref());
-    let (rec, m) = add_marker(&dir, pressed, obs_ms, &label, true, shot)?;
-    if chapter && obs_ms.is_some() {
+    let (rec, m) = add_marker(&dir, pressed, obs_time, &label, true, shot)?;
+    if chapter && obs_time.is_some() {
         obs.add_chapter(&m.label).await;
     }
     changed(&app);
@@ -329,35 +382,29 @@ pub fn marker_image(app: AppHandle, recording: String, marker: String) -> Result
     Ok(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
-/// OBS started or stopped recording/streaming: open or close the matching recording.
+/// What OBS said (an "obs" event from obs.rs): keep the recordings in step.
 pub fn on_obs_event(app: &AppHandle, e: &serde_json::Value) {
     let Ok(dir) = root(app) else { return };
-    let path = e["path"].as_str().map(String::from);
-    let open = current(&dir);
-    let obs_open = open.as_ref().filter(|r| r.source == "obs");
-    if e["active"].as_bool() == Some(true) {
-        match obs_open {
-            // Recording began while already streaming: same session, now we know the file.
-            Some(r) => {
-                if path.is_some() {
-                    let _l = lock();
-                    let _ = read(&dir, &r.id).and_then(|mut r| {
-                        r.path = path;
-                        save(&dir, &r)
-                    });
-                }
-            }
-            None => {
-                let _ = start(&dir, "obs", now_ms(), path);
-            }
-        }
-    } else {
-        let status = crate::obs::shared().status();
-        if let Some(r) = obs_open.filter(|_| !status.recording && !status.streaming) {
-            let _ = end(&dir, &r.id, now_ms(), path);
-        }
-    }
+    let Some(kind) = e["kind"].as_str() else { return };
+    let (active, fresh) = (e["active"].as_bool() == Some(true), e["fresh"].as_bool() == Some(true));
+    on_obs(&dir, now_ms(), kind, active, fresh, e["ms"].as_i64(), e["path"].as_str().map(String::from));
     changed(app);
+}
+
+/// OBS was switched off in Settings: nothing will say when its recording ends.
+pub fn close_obs_recording(app: &AppHandle) {
+    let Ok(dir) = root(app) else { return };
+    if let Some(r) = current(&dir).filter(|r| r.source == "obs") {
+        let _ = end(&dir, &r.id, now_ms(), None);
+        changed(app);
+    }
+}
+
+#[tauri::command]
+pub fn recording_toggle(app: AppHandle) -> Result<bool, String> {
+    let running = toggle_manual(&root(&app)?, now_ms())?;
+    changed(&app);
+    Ok(running)
 }
 
 #[cfg(test)]
@@ -396,9 +443,9 @@ mod tests {
     #[test]
     fn obs_time_wins() {
         let r = root("obs");
-        let (rec, m) = add_marker(&r, T, Some(125_000), "x", true, None).unwrap();
+        let (rec, m) = add_marker(&r, T, Some(("record", 125_000)), "x", true, None).unwrap();
         assert_eq!((rec.source.as_str(), rec.started, m.at_ms), ("obs", T - 125_000, 125_000));
-        let (again, m2) = add_marker(&r, T + 5_000, Some(130_000), "y", true, None).unwrap();
+        let (again, m2) = add_marker(&r, T + 5_000, Some(("record", 130_000)), "y", true, None).unwrap();
         assert_eq!((again.id, m2.at_ms), (rec.id, 130_000));
         let _ = std::fs::remove_dir_all(&r);
     }
@@ -443,6 +490,93 @@ mod tests {
         delete_recording(&r, &rec.id).unwrap();
         assert!(list(&r).is_empty());
         let _ = std::fs::remove_dir_all(&r);
+    }
+
+    const MIN: i64 = 60_000;
+    fn open_ids(r: &Path) -> Vec<String> {
+        list(r).into_iter().filter(|x| x.ended.is_none()).map(|x| x.id).collect()
+    }
+
+    /// Logbook was closed before OBS stopped: the next recording must not continue the old one.
+    #[test]
+    fn a_stale_obs_recording_is_not_continued() {
+        let r = root("stale-obs");
+        on_obs(&r, T, "record", true, true, None, Some("/v/a.mkv".into()));
+        let old = current(&r).unwrap().id;
+        // Next day, on connecting, OBS isn't recording.
+        on_obs(&r, T + 600 * MIN, "record", false, false, Some(0), None);
+        assert!(open_ids(&r).is_empty());
+        // A real start always begins a new one, even if an old one was left open.
+        on_obs(&r, T + 700 * MIN, "record", true, true, None, Some("/v/b.mkv".into()));
+        on_obs(&r, T + 800 * MIN, "record", true, true, None, Some("/v/c.mkv".into()));
+        assert_eq!(list(&r).len(), 3);
+        assert_eq!(open_ids(&r).len(), 1);
+        assert_eq!(list(&r).iter().find(|x| x.id == old).unwrap().path.as_deref(), Some("/v/a.mkv"));
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    /// Reconnecting mid-recording continues it; if OBS has since started another one, that's a new entry.
+    #[test]
+    fn reconnecting_continues_only_the_same_recording() {
+        let r = root("resync");
+        on_obs(&r, T, "record", true, true, None, None);
+        let id = current(&r).unwrap().id;
+        on_obs(&r, T + 10 * MIN, "record", true, false, Some(10 * MIN), None);
+        assert_eq!(open_ids(&r), vec![id.clone()]);
+        on_obs(&r, T + 60 * MIN, "record", true, false, Some(2 * MIN), None);
+        assert_eq!(list(&r).len(), 2);
+        assert_ne!(current(&r).unwrap().id, id);
+        assert_eq!(current(&r).unwrap().started, T + 58 * MIN);
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    /// Streaming and recording have different clocks: they never share a list of markers.
+    #[test]
+    fn stream_then_record_keeps_clocks_apart() {
+        let r = root("clocks");
+        on_obs(&r, T, "stream", true, true, None, None);
+        add_marker(&r, T + 30 * MIN, Some(("stream", 30 * MIN)), "on stream", true, None).unwrap();
+        on_obs(&r, T + 40 * MIN, "record", true, true, None, None);
+        let (rec, m) = add_marker(&r, T + 41 * MIN, Some(("record", MIN)), "in the file", true, None).unwrap();
+        assert_eq!((m.at_ms, rec.markers.len()), (MIN, 1));
+        // Stopping the stream leaves the file recording alone.
+        on_obs(&r, T + 42 * MIN, "stream", false, true, None, None);
+        assert_eq!(open_ids(&r), vec![rec.id.clone()]);
+        // Recording stops while streaming again: later stream markers get their own entry.
+        on_obs(&r, T + 43 * MIN, "record", false, true, None, None);
+        let (after, _) = add_marker(&r, T + 50 * MIN, Some(("stream", 50 * MIN)), "x", true, None).unwrap();
+        assert_ne!(after.id, rec.id);
+        assert_eq!(list(&r).len(), 3);
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn manual_markers_never_pile_into_an_obs_recording() {
+        let r = root("manual-after-obs");
+        on_obs(&r, T, "record", true, true, None, None);
+        let obs = current(&r).unwrap().id;
+        let (rec, m) = add_marker(&r, T + 5 * MIN, None, "x", true, None).unwrap();
+        assert_ne!(rec.id, obs);
+        assert_eq!((rec.source.as_str(), m.at_ms), ("manual", 0));
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn tray_start_and_stop() {
+        let r = root("toggle");
+        assert!(toggle_manual(&r, T).unwrap(), "now recording");
+        assert!(!toggle_manual(&r, T + MIN).unwrap(), "stopped");
+        assert!(current(&r).is_none());
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    /// The Windows installer closes a running Devtime, or the new app would hand over to it and quit.
+    #[test]
+    fn windows_installer_closes_devtime() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["bundle"]["windows"]["nsis"]["installerHooks"], "./installer-hooks.nsh");
+        let hooks = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/installer-hooks.nsh")).unwrap();
+        assert!(hooks.contains("NSIS_HOOK_PREINSTALL") && hooks.contains("devtime.exe"));
     }
 
     #[test]

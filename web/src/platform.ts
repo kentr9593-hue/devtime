@@ -124,6 +124,8 @@ export interface TrayState {
   clip_seconds: number;
   /** Recording markers are shown: adds "Add marker". */
   markers: boolean;
+  /** A marker recording is running. */
+  recording: boolean;
   /** The menu's words (pirate wording changes them); missing ones are the plain English. */
   labels?: Record<string, string>;
 }
@@ -377,6 +379,7 @@ export const markerPending = () => invoke<[string, string, string] | null>('mark
 export const recordingList = () => invoke<Recording[]>('recording_list');
 export const recordingStart = () => invoke<void>('recording_start');
 export const recordingStop = () => invoke<void>('recording_stop');
+export const recordingToggle = () => invoke<boolean>('recording_toggle');
 export const markerUpdate = (recording: string, marker: string, label: string | null, note: string | null) => invoke<void>('marker_update', { recording, marker, label, note });
 export const markerDelete = (recording: string, marker: string) => invoke<void>('marker_delete', { recording, marker });
 export const recordingDelete = (recording: string) => invoke<void>('recording_delete', { recording });

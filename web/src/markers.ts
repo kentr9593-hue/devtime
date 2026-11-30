@@ -1,5 +1,5 @@
 // Dropping recording markers (keys, tray, `logbook --marker`) and keeping the OBS connection in step with the settings.
-import { isDesktop, markerDrop, notify, obsConnect } from './platform';
+import { isDesktop, markerDrop, notify, obsConnect, onRecordingsChanged, recordingList } from './platform';
 import { featureOn, getSettings, subscribeSettings } from './settings';
 import { getState } from './store';
 import { getTracker } from './tracker';
@@ -17,6 +17,24 @@ export async function dropMarker(withNote: boolean) {
   }
 }
 
+let open = false;
+const listeners = new Set<() => void>();
+/** Is a marker recording running? (For the tray's Start/Stop recording.) */
+export const recordingOpen = () => open;
+export function subscribeRecording(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+function checkOpen() {
+  void recordingList().then(
+    (l) => {
+      open = l.some((r) => !r.ended);
+      listeners.forEach((f) => f());
+    },
+    () => {},
+  );
+}
+
 let applied: string | null = null;
 function applyObs() {
   const s = getSettings();
@@ -31,4 +49,6 @@ export function startMarkers() {
   if (!isDesktop || applied !== null) return;
   applyObs();
   subscribeSettings(applyObs);
+  checkOpen();
+  void onRecordingsChanged(checkOpen);
 }

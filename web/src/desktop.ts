@@ -1,8 +1,8 @@
 // Desktop-only wiring: the tray menu, the start/stop and clip hotkeys, `logbook --toggle` / `--clip`, and reminders.
 import { w } from './words';
-import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
+import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, recordingToggle, setHotkeys, setTrayState, takeStartupToggle } from './platform';
 import { featureOn, getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
-import { dropMarker, startMarkers } from './markers';
+import { dropMarker, recordingOpen, startMarkers, subscribeRecording } from './markers';
 import { startScreenTime } from './screentime';
 import { getClips, saveClip, subscribeClips } from './clips';
 import { checkGoalHits } from './goals';
@@ -42,6 +42,7 @@ function pushTray() {
   const taskId = tr.template.taskId;
   void setTrayState({
     markers: featureOn(s, 'recordings'),
+    recording: recordingOpen(),
     labels: Object.fromEntries((['startTracking', 'stopTracking', 'notTracking', 'autoTracking', 'workingOn', 'task', 'noTask', 'openApp', 'quitApp', 'clipThat', 'addMarker'] as const).map((k) => [k, w(k)])),
     logged_in: loggedInAndReady(),
     running: !!tr.running,
@@ -70,6 +71,7 @@ async function handleAction(action: string) {
     return;
   }
   if (action === 'clip') return void saveClip();
+  if (action === 'rec') return void recordingToggle();
   if (action === 'marker' || action === 'marker-note') return void dropMarker(action === 'marker-note');
   if (!loggedInAndReady()) return;
   const [kind, value] = [action.split(':')[0], action.slice(action.indexOf(':') + 1)];
@@ -177,6 +179,7 @@ export function startDesktop() {
   });
   pushTray();
   void onTrayAction((a) => void handleAction(a));
+  subscribeRecording(schedule);
   startMarkers();
   startScreenTime();
 

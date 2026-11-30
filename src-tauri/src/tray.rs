@@ -58,6 +58,9 @@ pub(crate) struct TrayState {
     /// Recording markers are shown: adds "Add marker".
     #[serde(default)]
     markers: bool,
+    /// A marker recording is running.
+    #[serde(default)]
+    recording: bool,
 }
 
 pub(crate) static STATUS_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
@@ -111,6 +114,7 @@ pub(crate) fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Resu
         menu.append(&auto)?;
         if st.markers {
             menu.append(&MenuItem::with_id(app, "marker", word("addMarker", "Add marker"), true, None::<&str>)?)?;
+            menu.append(&MenuItem::with_id(app, "rec", if st.recording { "Stop recording" } else { "Start recording" }, true, None::<&str>)?)?;
         }
         if st.clip_seconds > 0 {
             menu.append(&MenuItem::with_id(app, "clip", format!("Clip that (last {}s)", st.clip_seconds), true, None::<&str>)?)?;

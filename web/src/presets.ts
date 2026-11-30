@@ -92,3 +92,8 @@ export function mergeRules(mine: FocusRule[], add: FocusRule[]): FocusRule[] {
   const have = new Set(mine.map((x) => x.match.toLowerCase()));
   return [...mine, ...add.filter((x) => !have.has(x.match.toLowerCase()))];
 }
+
+/** Someone already chose for this project (so the first-launch picker must not change it). */
+export function alreadySetUp(p: { preset?: string; category_labels?: Partial<Labels> }): boolean {
+  return (!!p.preset && p.preset !== 'gamedev') || Object.keys(p.category_labels ?? {}).length > 0;
+}

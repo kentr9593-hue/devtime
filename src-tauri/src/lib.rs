@@ -184,6 +184,7 @@ pub fn run() {
             recordings::recording_list,
             recordings::recording_start,
             recordings::recording_stop,
+            recordings::recording_toggle,
             recordings::marker_update,
             recordings::marker_delete,
             recordings::recording_delete,

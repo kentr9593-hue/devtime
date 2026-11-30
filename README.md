@@ -681,7 +681,7 @@ grep -qs 'logbook --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER
 
 **Screen time says it can't be counted here**: some Linux desktops (Wayland other than Hyprland) don't let apps see which window is in front.
 
-**Two copies after updating** (a Devtime and a Logbook): open Logbook once (it turns off the old start-at-login entry), then delete the old Devtime app the usual way. Don't use Devtime's own "Uninstall" button: it also deletes your data.
+**Two copies after updating** (a Devtime and a Logbook, or Devtime still opening): quit Devtime from its tray icon, then open Logbook. Its first start turns off Devtime's open-at-login entry. On Windows you can then remove "Devtime" in Windows Settings → Apps; if it asks whether to delete app data, leave that **unticked** (Logbook uses the same data). Don't use Devtime's own **Uninstall** button inside the app: it deletes your data.
 
 **"command not found: logbook-update"**: open a new Terminal window and try again, or run `{ curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/logbook/main/scripts/install.sh || curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh; } | bash`.
 

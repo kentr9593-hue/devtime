@@ -69,10 +69,10 @@ impl Obs {
     }
 
     /// How far into the recording (else the stream) OBS is.
-    pub async fn output_time_ms(&self) -> Option<i64> {
+    pub async fn output_time(&self) -> Option<(&'static str, i64)> {
         let s = self.status();
-        let kind = if s.recording { "GetRecordStatus" } else if s.streaming { "GetStreamStatus" } else { return None };
-        parse_timecode(self.request(kind, json!({})).await?["outputTimecode"].as_str()?)
+        let (clock, kind) = if s.recording { ("record", "GetRecordStatus") } else if s.streaming { ("stream", "GetStreamStatus") } else { return None };
+        Some((clock, parse_timecode(self.request(kind, json!({})).await?["outputTimecode"].as_str()?)?))
     }
 
     /// Put a chapter into the file being recorded. False if this OBS can't.
@@ -81,20 +81,21 @@ impl Obs {
         s.recording && s.can_chapter && self.request("CreateRecordChapter", json!({"chapterName": name})).await.is_some()
     }
 
-    /// Note that recording or streaming started or stopped; tells `emit` only when it changed.
-    fn set_output(&self, kind: &str, active: bool, path: Option<String>, emit: &(impl Fn(Value) + Send + Sync)) {
+    /// Note whether recording or streaming is on. A real start or stop (`fresh`) is passed on when
+    /// it changes; what OBS says on connecting is always passed on, with its time `ms`.
+    fn set_output(&self, kind: &str, active: bool, path: Option<String>, fresh: Option<()>, ms: Option<i64>, emit: &(impl Fn(Value) + Send + Sync)) {
         {
             let mut s = self.status.lock().unwrap();
             if let Some(p) = &path {
                 s.record_path = Some(p.clone());
             }
             let flag = if kind == "record" { &mut s.recording } else { &mut s.streaming };
-            if *flag == active {
+            if fresh.is_some() && *flag == active {
                 return;
             }
             *flag = active;
         }
-        emit(json!({"kind": kind, "active": active, "path": path}));
+        emit(json!({"kind": kind, "active": active, "path": path, "fresh": fresh.is_some(), "ms": ms}));
     }
 
     /// Stay connected to OBS at `url`, reconnecting whenever it goes away. Never returns.
@@ -165,7 +166,7 @@ impl Obs {
                             let kind = match d["eventType"].as_str() { Some("RecordStateChanged") => "record", Some("StreamStateChanged") => "stream", _ => continue };
                             // Only real starts and stops (not pausing, or "starting…").
                             let active = match data["outputState"].as_str() { Some("OBS_WEBSOCKET_OUTPUT_STARTED") => true, Some("OBS_WEBSOCKET_OUTPUT_STOPPED") => false, _ => continue };
-                            self.set_output(kind, active, data["outputPath"].as_str().map(String::from), emit);
+                            self.set_output(kind, active, data["outputPath"].as_str().map(String::from), Some(()), None, emit);
                         }
                         Some(7) => {
                             let Some((kind, waiting)) = d["requestId"].as_str().and_then(|id| pending.remove(id)) else { continue };
@@ -178,7 +179,8 @@ impl Obs {
                                 }
                                 None if ok => {
                                     let out_kind = if kind == "GetRecordStatus" { "record" } else { "stream" };
-                                    self.set_output(out_kind, data["outputActive"].as_bool() == Some(true), None, emit);
+                                    let ms = data["outputTimecode"].as_str().and_then(parse_timecode);
+                                    self.set_output(out_kind, data["outputActive"].as_bool() == Some(true), None, None, ms, emit);
                                 }
                                 None => {}
                             }
@@ -233,6 +235,9 @@ pub fn obs_status() -> ObsStatus {
 #[tauri::command]
 pub fn obs_connect(app: tauri::AppHandle, url: String, password: String) {
     use tauri::Emitter;
+    if url.trim().is_empty() {
+        crate::recordings::close_obs_recording(&app);
+    }
     connect(url, password, move |e| {
         crate::recordings::on_obs_event(&app, &e);
         let _ = app.emit("obs", e);
@@ -353,8 +358,9 @@ mod tests {
         let s = obs.status();
         assert!(s.connected && s.recording && s.can_chapter, "pausing doesn't end the recording");
         assert_eq!(s.record_path.as_deref(), Some("/v/a.mkv"));
-        assert_eq!(*got.lock().unwrap(), vec![json!({"kind": "record", "active": true, "path": "/v/a.mkv"})]);
-        assert_eq!(obs.output_time_ms().await, Some(62_500));
+        let fresh: Vec<Value> = got.lock().unwrap().iter().filter(|e| e["fresh"] == true).cloned().collect();
+        assert_eq!(fresh, vec![json!({"kind": "record", "active": true, "path": "/v/a.mkv", "fresh": true, "ms": null})]);
+        assert_eq!(obs.output_time().await, Some(("record", 62_500)));
         assert!(obs.add_chapter("Boss fight").await);
         assert_eq!(*chapters.lock().unwrap(), vec!["Boss fight".to_string()]);
     }
@@ -371,7 +377,7 @@ mod tests {
         let s = obs.status();
         assert!(!s.connected);
         assert!(s.error.as_ref().unwrap().contains("password"), "{:?}", s.error);
-        assert_eq!(obs.output_time_ms().await, None);
+        assert_eq!(obs.output_time().await, None);
         assert!(!obs.add_chapter("x").await);
     }
 
@@ -391,8 +397,8 @@ mod tests {
         wait("first connection", 5, || obs.status().recording).await;
         wait("disconnect", 5, || !obs.status().connected).await;
         wait("reconnect", 8, || obs.status().connected).await;
-        wait("the stop it missed", 5, || got.lock().unwrap().len() == 2).await;
+        let stopped = || got.lock().unwrap().iter().any(|e| e["kind"] == "record" && e["active"] == false && e["fresh"] == false);
+        wait("the stop it missed", 5, stopped).await;
         assert!(!obs.status().recording);
-        assert_eq!(got.lock().unwrap()[1]["active"], false);
     }
 }

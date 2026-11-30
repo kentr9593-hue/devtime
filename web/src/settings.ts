@@ -143,6 +143,13 @@ export const DEFAULT_RULES: FocusRule[] = [
 
 export const ACCENTS = ['#19c233', '#338ced', '#e76624', '#e24d8b', '#9887ef', '#d28e05', '#d4a62a'];
 
+/** Default marker keys. On a Mac, Cmd+Option+M is "minimise all", so Shift is added. */
+export function markerDefaults(mac: boolean) {
+  return mac
+    ? { markerHotkey: 'Cmd+Option+Shift+M', markerNoteHotkey: 'Cmd+Control+Option+M' }
+    : { markerHotkey: 'CmdOrCtrl+Alt+M', markerNoteHotkey: 'CmdOrCtrl+Alt+Shift+M' };
+}
+
 const KEY = 'devtime.settings';
 const defaults: Settings = {
   serverUrl: '',
@@ -198,8 +205,7 @@ const defaults: Settings = {
   distracting: [],
   appLimits: {},
   screenTimeKeepDays: 90,
-  markerHotkey: 'CmdOrCtrl+Alt+M',
-  markerNoteHotkey: 'CmdOrCtrl+Alt+Shift+M',
+  ...markerDefaults(typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)),
   markerScreenshots: false,
   obsEnabled: false,
   obsUrl: 'ws://localhost:4455',

@@ -1,7 +1,7 @@
 // First launch: what will you use Logbook for? (Changeable later in Settings → Projects.)
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { applyPreset } from '../presetApply';
-import { PRESET_IDS, PRESETS, type PresetId } from '../presets';
+import { alreadySetUp, PRESET_IDS, PRESETS, type PresetId } from '../presets';
 import { setSettings } from '../settings';
 import { currentProjectId, mutate, useStore } from '../store';
 import { CATEGORIES } from '../util';
@@ -13,7 +13,15 @@ export function PresetPicker() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const done = (screenTime?: boolean) => setSettings(screenTime === undefined ? { presetChosen: true } : { presetChosen: true, screenTime });
-  if (!project) return null;
+  // Decided once, when it opens: a project set up from another computer is left as it is (this
+  // computer just takes its tools), and choosing here mustn't close the screen-time question.
+  const [skip] = useState(() => !!project && alreadySetUp(project));
+  useEffect(() => {
+    if (!skip || !project) return;
+    void applyPreset(project.id, (project.preset ?? 'gamedev') as PresetId).catch(() => {});
+    done();
+  }, [skip]);
+  if (!project || skip) return null;
 
   const choose = async (id: PresetId) => {
     setBusy(true);
