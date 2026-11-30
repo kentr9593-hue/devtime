@@ -9,7 +9,8 @@ pub(crate) async fn list_projects(State(s): State<AppState>, headers: HeaderMap)
     let mut st = db.prepare(
         "SELECT p.id, p.name, p.color, p.owner_id, (SELECT COUNT(*) FROM members m2 WHERE m2.project_id=p.id), p.github_repo, p.ai_instructions,
             p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour, p.discord_builds,
-            p.discord_bot_token<>'', p.discord_bug_channel, p.discord_bug_status
+            p.discord_bot_token<>'', p.discord_bug_channel, p.discord_bug_status,
+            p.steam_appid, p.steam_key<>'', p.steam_status, p.steam_discord
          FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=?1 ORDER BY p.created",
     )?;
     let rows = st
@@ -26,7 +27,10 @@ pub(crate) async fn list_projects(State(s): State<AppState>, headers: HeaderMap)
                 "discord_builds": r.get::<_, i64>(11)? != 0,
                 // The bot token is never sent back, only whether one is set.
                 "discord_bot_set": r.get::<_, bool>(12)?, "discord_bug_channel": r.get::<_, String>(13)?,
-                "discord_bug_status": r.get::<_, String>(14)?}))
+                "discord_bug_status": r.get::<_, String>(14)?,
+                // The Steam key is never sent back, only whether one is set.
+                "steam_appid": r.get::<_, String>(15)?, "steam_set": r.get::<_, bool>(16)?,
+                "steam_status": r.get::<_, String>(17)?, "steam_discord": r.get::<_, i64>(18)? != 0}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -43,6 +47,12 @@ pub(crate) struct ProjectBody {
     discord_daily: Option<bool>,
     discord_hour: Option<i64>,
     discord_builds: Option<bool>,
+    /// Steam app id ("" = none).
+    steam_appid: Option<String>,
+    /// Steamworks Financial API key ("" = remove). Never sent back.
+    steam_key: Option<String>,
+    /// Add the wishlist line to the daily Discord summary.
+    steam_discord: Option<bool>,
     /// Discord bot token for reading the bug reports channel ("" = remove).
     discord_bot_token: Option<String>,
     /// Channel id of the bug reports channel.
@@ -114,6 +124,23 @@ pub(crate) async fn patch_project(State(s): State<AppState>, headers: HeaderMap,
         }
         // Start from new messages in the newly picked channel.
         db.execute("UPDATE projects SET discord_bug_channel=?1, discord_bug_last='', discord_bug_status='' WHERE id=?2", params![c, id])?;
+    }
+    if let Some(a) = b.steam_appid {
+        let a = a.trim().to_string();
+        if !a.is_empty() && (a.len() > 10 || !a.chars().all(|c| c.is_ascii_digit())) {
+            return Err(bad("the Steam app ID is a number (it's in your game's store page address)"));
+        }
+        db.execute("UPDATE projects SET steam_appid=?1, steam_status='', steam_min_date='' WHERE id=?2", params![a, id])?;
+    }
+    if let Some(k) = b.steam_key {
+        let k = k.trim().to_string();
+        if !k.is_empty() && (k.len() != 32 || !k.chars().all(|c| c.is_ascii_hexdigit())) {
+            return Err(bad("that doesn't look like a Steam Web API key (32 letters and numbers)"));
+        }
+        db.execute("UPDATE projects SET steam_key=?1, steam_status='' WHERE id=?2", params![k, id])?;
+    }
+    if let Some(v) = b.steam_discord {
+        db.execute("UPDATE projects SET steam_discord=?1 WHERE id=?2", params![v as i64, id])?;
     }
     if let Some(v) = b.discord_builds {
         db.execute("UPDATE projects SET discord_builds=?1 WHERE id=?2", params![v as i64, id])?;

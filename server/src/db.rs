@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS goals(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFE
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, period TEXT NOT NULL, category TEXT,
   target_min INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS goals_user_proj ON goals(user_id, project_id);
+CREATE TABLE IF NOT EXISTS wishlist_days(project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, date TEXT NOT NULL,
+  adds INTEGER NOT NULL DEFAULT 0, deletes INTEGER NOT NULL DEFAULT 0, purchases INTEGER NOT NULL DEFAULT 0, gifts INTEGER NOT NULL DEFAULT 0,
+  fetched INTEGER NOT NULL, PRIMARY KEY(project_id, date));
 CREATE TABLE IF NOT EXISTS server_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bug_links(message_id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   task_id TEXT NOT NULL, channel_id TEXT NOT NULL, created INTEGER NOT NULL, replied INTEGER NOT NULL DEFAULT 0);
@@ -73,6 +76,11 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "projects", "discord_bug_last", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "projects", "discord_bug_status", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "tasks", "votes", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column(&c, "projects", "steam_appid", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "steam_key", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "steam_status", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "steam_discord", "INTEGER NOT NULL DEFAULT 1")?;
+    add_column(&c, "projects", "steam_min_date", "TEXT NOT NULL DEFAULT ''")?;
     number_tasks(&c)?;
     Ok(c)
 }

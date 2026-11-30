@@ -12,15 +12,6 @@ const HOUR_MS: i64 = 3_600_000;
 /// A day counts toward a streak with at least this much.
 const STREAK_MS: i64 = 15 * 60_000;
 
-/// Days since 1970-01-01 for a calendar date (inverse of `backup::civil`).
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
-    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
-}
-
 #[derive(Default)]
 struct Block {
     total: i64,
@@ -125,8 +116,8 @@ pub(crate) async fn wrapped(State(s): State<AppState>, headers: HeaderMap, Path(
         return Err(bad("that isn't a year"));
     }
     let tz_ms = q.tz.clamp(-14 * 60, 14 * 60) * 60_000;
-    let from = days_from_civil(q.year, 1, 1) * DAY_MS - tz_ms;
-    let to = days_from_civil(q.year + 1, 1, 1) * DAY_MS - tz_ms;
+    let from = crate::backup::days_from_civil(q.year, 1, 1) * DAY_MS - tz_ms;
+    let to = crate::backup::days_from_civil(q.year + 1, 1, 1) * DAY_MS - tz_ms;
     let db = s.db.lock().unwrap();
     require_member(&db, &id, &u.id)?;
     close_stale(&db)?;

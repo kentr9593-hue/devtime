@@ -32,6 +32,7 @@ mod events;
 mod goals;
 mod projects;
 mod sessions;
+mod steam;
 mod tasks;
 mod web;
 mod wrapped;
@@ -44,6 +45,7 @@ use events::*;
 use goals::*;
 use projects::*;
 use sessions::*;
+use steam::list_wishlists;
 use tasks::*;
 use web::*;
 use wrapped::*;
@@ -147,6 +149,7 @@ fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/goals", get(list_goals).post(create_goal))
         .route("/api/goals/{id}", axum::routing::patch(patch_goal).delete(delete_goal))
         .route("/api/projects/{id}/wrapped", get(wrapped))
+        .route("/api/projects/{id}/wishlists", get(list_wishlists))
         .route("/api/projects/{id}/milestones", get(list_milestones).post(create_milestone))
         .route("/api/milestones/{id}", axum::routing::patch(patch_milestone).delete(delete_milestone))
         .route("/api/bugs", get(list_bugs).post(create_bug))
@@ -205,6 +208,7 @@ pub async fn serve_with(
     let state = new_state(conn, opts.open_registration);
     let backups = tokio::spawn(backup::daily_loop(db_path.clone()));
     let discord = tokio::spawn(discord::run(state.clone()));
+    let steam = tokio::spawn(steam::run(state.clone()));
     let mut app = router(state);
     if !opts.any_network {
         app = app.layer(axum::middleware::from_fn(tailnet_only));
@@ -212,8 +216,10 @@ pub async fn serve_with(
     let r = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown).await;
     backups.abort();
     discord.abort();
+    steam.abort();
     let _ = backups.await;
     let _ = discord.await;
+    let _ = steam.await;
     r?;
     Ok(())
 }

@@ -1,0 +1,67 @@
+// Steam settings over the API: the key is write-only and checked; the wishlists endpoint answers members.
+use reqwest::Method;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+const KEY: &str = "0123456789ABCDEF0123456789ABCDEF";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn steam_key_never_returned() {
+    let dir = std::env::temp_dir().join(format!("devtime-steamapi-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://127.0.0.1:{}", l.local_addr().unwrap().port());
+    // No Steam to talk to: the poller just records an error.
+    std::env::set_var("DEVTIME_STEAM_API", "http://127.0.0.1:9");
+    tokio::spawn(devtime_server::serve_until(l, dir.join("devtime.db"), true, std::future::pending()));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let http = reqwest::Client::new();
+    let send = |m: Method, path: String, tok: Option<String>, body: Option<Value>| {
+        let mut r = http.request(m, format!("{base}{path}"));
+        if let Some(t) = tok {
+            r = r.bearer_auth(t);
+        }
+        if let Some(b) = body {
+            r = r.header("Content-Type", "application/json").body(b.to_string());
+        }
+        async move {
+            let res = r.send().await.unwrap();
+            (res.status().as_u16(), res.text().await.unwrap())
+        }
+    };
+    let reg = |u: &str| send(Method::POST, "/api/register".into(), None, Some(json!({"username": u, "password": "password1"})));
+    let bob: Value = serde_json::from_str(&reg("bob").await.1).unwrap();
+    let bob = bob["token"].as_str().unwrap().to_string();
+    let jacob: Value = serde_json::from_str(&reg("jacob").await.1).unwrap();
+    let jacob = jacob["token"].as_str().unwrap().to_string();
+    let projects: Value = serde_json::from_str(&send(Method::GET, "/api/projects".into(), Some(bob.clone()), None).await.1).unwrap();
+    let pid = projects[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(projects[0]["steam_set"], false);
+
+    let (st, _) = send(Method::PATCH, format!("/api/projects/{pid}"), Some(bob.clone()), Some(json!({"steam_key": "abc"}))).await;
+    assert_eq!(st, 400, "not a Steam key");
+    let (st, _) = send(Method::PATCH, format!("/api/projects/{pid}"), Some(bob.clone()), Some(json!({"steam_appid": "12ab"}))).await;
+    assert_eq!(st, 400, "app ids are numbers");
+    let (st, body) = send(Method::PATCH, format!("/api/projects/{pid}"), Some(bob.clone()), Some(json!({"steam_key": KEY, "steam_appid": "480", "steam_discord": false}))).await;
+    assert_eq!(st, 200, "{body}");
+
+    let (_, body) = send(Method::GET, "/api/projects".into(), Some(bob.clone()), None).await;
+    assert!(!body.contains(KEY) && !body.to_lowercase().contains(&KEY.to_lowercase()), "the key is never sent back: {body}");
+    let p: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(p[0]["steam_set"], true);
+    assert_eq!(p[0]["steam_appid"], "480");
+    assert_eq!(p[0]["steam_discord"], false);
+
+    // Members can read the numbers (none yet); others can't; only the owner changes settings.
+    send(Method::POST, format!("/api/projects/{pid}/members"), Some(bob.clone()), Some(json!({"username": "jacob"}))).await;
+    let (st, w) = send(Method::GET, format!("/api/projects/{pid}/wishlists"), Some(jacob.clone()), None).await;
+    assert_eq!(st, 200);
+    let w: Value = serde_json::from_str(&w).unwrap();
+    assert_eq!(w, json!({"days": [], "total": 0, "yesterday_adds": 0}));
+    let (st, _) = send(Method::PATCH, format!("/api/projects/{pid}"), Some(jacob.clone()), Some(json!({"steam_key": ""}))).await;
+    assert_eq!(st, 403);
+    let (st, _) = send(Method::PATCH, format!("/api/projects/{pid}"), Some(bob.clone()), Some(json!({"steam_key": ""}))).await;
+    assert_eq!(st, 200, "an empty key removes it");
+    let p: Value = serde_json::from_str(&send(Method::GET, "/api/projects".into(), Some(bob.clone()), None).await.1).unwrap();
+    assert_eq!(p[0]["steam_set"], false);
+}

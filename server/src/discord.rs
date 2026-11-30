@@ -96,6 +96,19 @@ pub(crate) async fn send_file(url: &str, content: &str, name: &str, mime: &str, 
     }
 }
 
+/// 1234567 → "1,234,567"
+fn thousands(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
 pub(crate) fn dur(ms: i64) -> String {
     let m = (ms.max(0) + 30_000) / 60_000;
     if m < 60 {
@@ -239,6 +252,12 @@ fn daily(db: &Connection, now: i64) {
         );
         if !done.is_empty() {
             msg += &format!("\n✅ Finished: {}", done.join(", "));
+        }
+        let wishlists: bool = db
+            .query_row("SELECT steam_discord<>0 AND steam_appid<>'' AND EXISTS(SELECT 1 FROM wishlist_days WHERE project_id=?1) FROM projects WHERE id=?1", [&pid], |r| r.get(0))
+            .unwrap_or(false);
+        if wishlists {
+            msg += &format!("\n💜 Wishlists: {} (+{} yesterday)", thousands(crate::steam::wishlist_total(db, &pid)), thousands(crate::steam::yesterday_adds(db, &pid)));
         }
         post(h.url, msg);
     }
@@ -531,6 +550,38 @@ mod tests {
         tick(&s);
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(got.lock().unwrap().iter().filter(|m| m.starts_with("📊")).count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn daily_has_wishlists() {
+        let d = std::env::temp_dir().join(format!("devtime-dc-wl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
+        let (url, got) = fake_discord();
+        let now = now_ms();
+        let yesterday = crate::backup::civil_date(now.div_euclid(DAY) - 1);
+        conn.execute_batch(&format!(
+            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
+             INSERT INTO projects(id,name,owner_id,created,discord_webhook,discord_hour,tz_offset,steam_appid,steam_key) VALUES('p','Asteroid Miner','u',0,'{url}',0,0,'480','k');
+             INSERT INTO sessions(id,project_id,user_id,category,start,end,last_seen,updated) VALUES('s','p','u','code',{a},{b},{b},{b});
+             INSERT INTO wishlist_days(project_id,date,adds,deletes,purchases,gifts,fetched) VALUES('p','2020-01-01',1240,10,1,0,0),('p','{yesterday}',15,0,0,0,0);",
+            a = now.div_euclid(DAY) * DAY,
+            b = now.div_euclid(DAY) * DAY + 2 * HOUR,
+        ))
+        .unwrap();
+        let s = crate::new_state(conn, true);
+        tick(&s);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let msgs = got.lock().unwrap().clone();
+        assert!(msgs.iter().any(|m| m.contains("💜 Wishlists: 1,244 (+15 yesterday)")), "{msgs:?}");
+        // Turned off: no line.
+        s.db.lock().unwrap().execute_batch("UPDATE projects SET steam_discord=0, discord_last_daily=''").unwrap();
+        got.lock().unwrap().clear();
+        tick(&s);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let msgs = got.lock().unwrap().clone();
+        assert!(msgs.iter().any(|m| m.starts_with("📊")) && !msgs.iter().any(|m| m.contains("Wishlists")), "{msgs:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 
