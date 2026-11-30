@@ -1,4 +1,5 @@
-import { Check, ChevronRight, FileCode2, FileUp, Flag, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
+import { forecast, forecastText } from '../forecast';
+import { Check, ChevronRight, FileCode2, MessageSquare, FileUp, Flag, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api, currentProjectId, mutate, refresh, useStore, type Milestone, type Task } from '../store';
 import { parseDuration, parseTaskList } from '../tasklist';
@@ -82,10 +83,16 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
                     {t.num > 0 && <span className="tasknum">#{t.num}</span>}
                     {t.title}
                   </div>
-                  {t.ref && (
-                    <div className="taskref" title="This task comes from a comment in your code. Delete the comment and the task is marked done.">
-                      <FileCode2 size={12} /> {t.ref}
+                  {t.ref?.startsWith('discord-msg/') ? (
+                    <div className="taskref" title="Reported in your Discord bug channel. When you finish this task, Devtime replies ✅ Fixed to the report.">
+                      <MessageSquare size={12} /> From Discord{t.votes ? ` · 👍 ${t.votes}` : ''}
                     </div>
+                  ) : (
+                    t.ref && (
+                      <div className="taskref" title={/:\d+$/.test(t.ref) ? 'This task comes from a comment in your code. Delete the comment and the task is marked done.' : t.ref}>
+                        <FileCode2 size={12} /> {t.ref}
+                      </div>
+                    )
                   )}
                   <div className="row between">
                     <div className="row">
@@ -183,6 +190,8 @@ function Milestones({ filter, setFilter, onErr }: { filter: string; setFilter: (
         const est = tasks.reduce((a, t) => a + t.estimate_min * 60_000, 0);
         const days = m.due ? Math.ceil((m.due - now) / 86_400_000) : null;
         const dueText = days === null ? '' : days < 0 ? `${-days}d overdue` : days === 0 ? 'due today' : `${days}d left`;
+        const fc = forecast(m, st.tasks, now);
+        const fcText = forecastText(fc, m.due);
         return (
           <div key={m.id} className={`ms-card ${filter === m.id ? 'on' : ''}`} onClick={() => setFilter(filter === m.id ? 'all' : m.id)} role="button" tabIndex={0}>
             <div className="row between">
@@ -207,6 +216,10 @@ function Milestones({ filter, setFilter, onErr }: { filter: string; setFilter: (
             <div className="dim small">
               {done}/{tasks.length} done · {pct}%{est ? ` · ${dur(spent)} of ${dur(est)}` : spent ? ` · ${dur(spent)}` : ''}
               {dueText && <span className={days !== null && days < 0 && pct < 100 ? 'err' : ''}> · {dueText}</span>}
+            </div>
+            <div className={`small ${fcText.bad ? 'err' : 'dim'}`} title={`${fc.perDay.toFixed(1)} tasks finished per day over the last 2 weeks`}>
+              {fcText.text}
+              {fc.added > 0 && <span className="dim"> · +{fc.added} added since it started</span>}
             </div>
           </div>
         );

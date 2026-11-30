@@ -7,6 +7,7 @@ import { setTemplate, toggle, useTracker } from '../tracker';
 import { CatChip, CatIcon, Empty, Panel, Seg } from '../ui';
 import { catColor, CATEGORIES, clock, dur, overlapMs, startOfDay, DAY, timeOfDay, type Session } from '../util';
 import { SessionEditor } from './SessionEditor';
+import { JamPanel } from './JamPanel';
 import { countdown, skip, usePomodoro } from '../pomodoro';
 
 export function useNow(ms = 1000) {
@@ -85,6 +86,7 @@ export function TimerView() {
             onChange={(e) => setTemplate({ note: e.target.value })}
           />
         </Panel>
+        <JamPanel now={now} />
 
         <Panel
           icon={<Zap size={18} />}

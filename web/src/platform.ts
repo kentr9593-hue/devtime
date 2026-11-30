@@ -192,6 +192,17 @@ export interface StaleExport {
 export const scanTodos = (folder: string) => (isDesktop && folder.trim() ? invoke<CodeTodo[]>('scan_todos', { folder }) : Promise.resolve([] as CodeTodo[]));
 export const staleExports = (folder: string) => (isDesktop && folder.trim() ? invoke<StaleExport[]>('stale_exports', { folder }) : Promise.resolve([] as StaleExport[]));
 
+export interface DesignPage {
+  file: string;
+  title: string;
+  status: string;
+  kind: string;
+  owner: string;
+  words: number;
+  modified: number;
+}
+export const designPages = (folder: string) => (isDesktop && folder.trim() ? invoke<DesignPage[]>('design_pages', { folder }) : Promise.resolve([] as DesignPage[]));
+
 // ---------- task board files ----------
 export async function boardFind(folder: string): Promise<string[]> {
   return isDesktop && folder.trim() ? invoke<string[]>('board_find', { folder }) : [];

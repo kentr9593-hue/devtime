@@ -1,10 +1,14 @@
-import { Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Target, Users } from 'lucide-react';
+import { BookOpen, Flag, Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Target, Users } from 'lucide-react';
 import { sizeText, useEditorEvents } from '../unity';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { designPages, type DesignPage } from '../platform';
+import { getSettings } from '../settings';
+import { currentProjectId } from '../store';
 import { HISTORY_DAYS, updateMe, useStore } from '../store';
 import { CatIcon, NumField, Panel, Seg } from '../ui';
 import { addDays, catColor, CATEGORIES, DAY, dur, hours, overlapMs, startOfDay, startOfWeek, type Session } from '../util';
 import { useNow } from './TimerView';
+import { forecast, forecastText } from '../forecast';
 
 type Range = 'week' | 'last7' | '30' | '90';
 
@@ -172,6 +176,31 @@ export function StatsView() {
             </div>
           </Panel>
         )}
+
+        {st.milestones.some((m) => st.tasks.some((t) => t.milestone_id === m.id)) && (
+          <Panel icon={<Flag size={18} />} title="Milestones: burn-up">
+            <p className="desc">The line on top is how many tasks the milestone has (it rising is scope creep); the filled area is how many are done. When they meet, it’s finished.</p>
+            {st.milestones.map((m) => {
+              const f = forecast(m, st.tasks, now);
+              if (!f.total) return null;
+              const t = forecastText(f, m.due);
+              return (
+                <div key={m.id} style={{ marginBottom: 14 }}>
+                  <div className="row between small">
+                    <b>{m.name}</b>
+                    <span className={t.bad ? 'err' : 'dim'}>
+                      {f.done}/{f.total} · {t.text}
+                      {f.added ? ` · +${f.added} added` : ''}
+                    </span>
+                  </div>
+                  <BurnUp points={f.points} />
+                </div>
+              );
+            })}
+          </Panel>
+        )}
+
+        <DesignProgress />
 
         <Panel icon={<Gauge size={18} />} title="Estimates vs. actual">
           <EstimateAccuracy tasks={st.tasks} />
@@ -565,6 +594,96 @@ function UnityPanel({ from, to, people, tracked }: { from: number; to: number; p
             ))}
           </div>
         )}
+      </div>
+    </Panel>
+  );
+}
+
+function BurnUp({ points }: { points: { day: number; scope: number; done: number }[] }) {
+  const W = 600;
+  const H = 90;
+  if (points.length < 2) return <div className="dim small">Check back tomorrow for the chart.</div>;
+  const max = Math.max(1, ...points.map((p) => p.scope));
+  const x = (i: number) => (i / (points.length - 1)) * W;
+  const y = (v: number) => H - 4 - (v / max) * (H - 8);
+  const line = (k: 'scope' | 'done') => points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label="Burn-up chart">
+      <path d={`${line('done')} L${W},${H} L0,${H} Z`} fill="rgba(var(--accent-rgb), 0.25)" />
+      <path d={line('done')} fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      <path d={line('scope')} fill="none" stroke="var(--text-2, #aaa)" strokeWidth={2} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** Status order: anything else (e.g. "review") sits between draft and done. */
+const STATUS_ORDER = ['idea', 'todo', 'draft', 'wip', 'review', 'done', 'final'];
+const statusRank = (s: string) => {
+  const i = STATUS_ORDER.indexOf(s);
+  return i < 0 ? 3.5 : i;
+};
+const isDone = (s: string) => s === 'done' || s === 'final' || s === 'complete' || s === 'finished';
+
+/** Design doc progress: Obsidian pages with `status:` in the project folder (the same field the Design Status base shows). */
+function DesignProgress() {
+  const pid = currentProjectId();
+  const folder = pid ? getSettings().projectFolders[pid] ?? '' : '';
+  const [pages, setPages] = useState<DesignPage[] | null>(null);
+  useEffect(() => {
+    if (!folder) return;
+    let cancel = false;
+    const load = () => void designPages(folder).then((p) => !cancel && setPages(p));
+    load();
+    const t = window.setInterval(load, 60_000);
+    return () => {
+      cancel = true;
+      window.clearInterval(t);
+    };
+  }, [folder]);
+  if (!folder || !pages || pages.length === 0) return null;
+  const statuses = [...new Set(pages.map((p) => p.status))].sort((a, b) => statusRank(a) - statusRank(b));
+  const done = pages.filter((p) => isDone(p.status)).length;
+  const kinds = [...new Set(pages.map((p) => p.kind || 'other'))].sort();
+  const color = (s: string) => (isDone(s) ? 'var(--accent)' : s === 'idea' ? 'var(--border-subtle, #444)' : `rgba(var(--accent-rgb), ${0.25 + 0.5 * (statusRank(s) / 5)})`);
+  const recent = [...pages].sort((a, b) => b.modified - a.modified).slice(0, 5);
+  return (
+    <Panel icon={<BookOpen size={18} />} title="Design doc">
+      <p style={{ margin: '0 0 8px' }}>
+        <b>{done}</b> of {pages.length} pages done · {pages.reduce((a, p) => a + p.words, 0).toLocaleString()} words
+      </p>
+      <div className="hbar" style={{ height: 10, display: 'flex' }}>
+        {statuses.map((s) => (
+          <div key={s} title={`${s}: ${pages.filter((p) => p.status === s).length}`} style={{ width: `${(pages.filter((p) => p.status === s).length / pages.length) * 100}%`, background: color(s) }} />
+        ))}
+      </div>
+      <div className="row small" style={{ gap: 12, margin: '6px 0 10px', flexWrap: 'wrap' }}>
+        {statuses.map((s) => (
+          <span key={s}>
+            <i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: color(s), marginRight: 4 }} />
+            {s} {pages.filter((p) => p.status === s).length}
+          </span>
+        ))}
+      </div>
+      {kinds.length > 1 &&
+        kinds.map((k) => {
+          const list = pages.filter((p) => (p.kind || 'other') === k);
+          const d = list.filter((p) => isDone(p.status)).length;
+          return (
+            <div key={k} className="estrow">
+              <div className="row between small">
+                <span>{k}</span>
+                <span>
+                  {d}/{list.length}
+                </span>
+              </div>
+              <div className="hbar" style={{ height: 6 }}>
+                <div style={{ width: `${(d / list.length) * 100}%`, background: 'var(--accent)' }} />
+              </div>
+            </div>
+          );
+        })}
+      <div className="dim small" style={{ marginTop: 8 }}>
+        Recently edited: {recent.map((p) => `${p.title} (${p.status})`).join(', ')}
       </div>
     </Panel>
   );

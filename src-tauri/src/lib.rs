@@ -670,6 +670,15 @@ async fn stale_exports(folder: String) -> Vec<scan::StaleExport> {
     tauri::async_runtime::spawn_blocking(move || scan::stale_exports(&p)).await.unwrap_or_default()
 }
 
+#[tauri::command]
+async fn design_pages(folder: String) -> Vec<scan::DesignPage> {
+    let p = expand_home(&folder);
+    if folder.trim().is_empty() || !p.is_dir() {
+        return vec![];
+    }
+    tauri::async_runtime::spawn_blocking(move || scan::design_pages(&p)).await.unwrap_or_default()
+}
+
 // ---------- timelapse ----------
 fn timelapse_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     data_dir(app).map(|d| d.join("timelapse")).ok_or_else(|| "no app data folder".into())
@@ -1012,6 +1021,7 @@ pub fn run() {
             check_update,
             folder_info,
             scan_todos,
+            design_pages,
             stale_exports,
             timelapse_status,
             timelapse_capture,

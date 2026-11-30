@@ -610,6 +610,7 @@ function DiscordSettings() {
   };
   const hours = Array.from({ length: 24 }, (_, h) => h);
   return (
+    <>
     <Panel title={`Discord updates · ${project.name}`}>
       <p className="desc">
         Posts to a Discord channel when someone starts working (“🟢 Bob started working on {project.name}: Code · #6 Mining laser”), when they stop (“⚪ Bob stopped after 2h 15m”), and a summary of the
@@ -656,6 +657,86 @@ function DiscordSettings() {
           </Row>
         </>
       )}
+      {msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}
+    </Panel>
+    {isOwner && <BugChannel projectId={project.id} />}
+    </>
+  );
+}
+
+/** Discord bug reports channel → tasks (the host reads it with a bot). */
+function BugChannel({ projectId }: { projectId: string }) {
+  const st = useStore();
+  const project = st.projects.find((p) => p.id === projectId)!;
+  const [token, setToken] = useState('');
+  const [channel, setChannel] = useState(project.discord_bug_channel ?? '');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setChannel(project.discord_bug_channel ?? ''), [project.discord_bug_channel]);
+  const save = async (patch: Record<string, unknown>, ok: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await mutate('PATCH', `/api/projects/${projectId}`, patch);
+      setMsg({ ok: true, text: ok });
+      setToken('');
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+    setBusy(false);
+  };
+  const [kind, detail] = (project.discord_bug_status ?? '').split(/\|(.*)/s);
+  const on = !!project.discord_bot_set && !!project.discord_bug_channel;
+  return (
+    <Panel title="Bug reports channel → tasks" right={on ? <span className="chip">On</span> : undefined}>
+      <p className="desc">
+        Every message in a Discord channel you pick (like #bug-reports) becomes a Testing task, including reports from playtesters’ in-game F8 window. 👍 reactions on a report show up as votes on its task, and
+        when you finish the task, Devtime replies “✅ Fixed” to the report so the person who found it knows. Replies to a report don’t make new tasks. The host computer checks the channel every minute.
+      </p>
+      <details className="howto" open={!on}>
+        <summary>Set it up (5 minutes, once)</summary>
+        <ol>
+          <li>
+            Go to{' '}
+            <a href="#" onClick={(e) => { e.preventDefault(); void openUrl('https://discord.com/developers/applications'); }}>
+              discord.com/developers/applications
+            </a>{' '}
+            → <b>New Application</b>, name it “Devtime”, and click Create.
+          </li>
+          <li>
+            Open <b>Bot</b> on the left. Turn on <b>Message Content Intent</b> and save. Click <b>Reset Token</b>, copy the token and paste it below. (It’s a password for the bot: don’t share it. Devtime
+            never shows it again.)
+          </li>
+          <li>
+            Open <b>OAuth2</b> → <b>URL Generator</b>. Tick <b>bot</b>, then under Bot Permissions tick <b>View Channels</b>, <b>Read Message History</b> and <b>Send Messages</b>. Open the link at the bottom and
+            add the bot to your server.
+          </li>
+          <li>
+            In Discord: <b>User Settings</b> → <b>Advanced</b> → turn on <b>Developer Mode</b>. Then right-click your bug channel → <b>Copy Channel ID</b> and paste it below.
+          </li>
+        </ol>
+        <p className="dim small">Only new messages count, starting from when you save. Older messages in the channel are left alone.</p>
+      </details>
+      <Row k="Bot token" sub={project.discord_bot_set ? 'A token is saved. Paste a new one to replace it.' : undefined}>
+        <input className="field" type="password" style={{ width: 260 }} value={token} placeholder={project.discord_bot_set ? '•••••••• (saved)' : 'Paste the bot token'} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
+        <button className="btn primary" disabled={busy || !token.trim()} onClick={() => void save({ discord_bot_token: token.trim() }, 'Token saved.')}>
+          Save
+        </button>
+        {project.discord_bot_set && (
+          <button className="btn" disabled={busy} onClick={() => void save({ discord_bot_token: '' }, 'Token removed. Reports are no longer read.')}>
+            Remove
+          </button>
+        )}
+      </Row>
+      <Row k="Channel ID">
+        <input className="field" style={{ width: 220 }} value={channel} placeholder="e.g. 1234567890123456789" onChange={(e) => setChannel(e.target.value.trim())} />
+        <button className="btn primary" disabled={busy || channel === (project.discord_bug_channel ?? '')} onClick={() => void save({ discord_bug_channel: channel }, channel ? 'Channel saved. New messages there become tasks within a minute.' : 'Channel cleared.')}>
+          Save
+        </button>
+      </Row>
+      {on && kind === 'ok' && <p className="ok">Working. Last checked {new Date(Number(detail)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>}
+      {on && kind === 'err' && <p className="err">Problem: {detail}</p>}
+      {on && !kind && <p className="dim">Saved. The host checks the channel within a minute.</p>}
       {msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}
     </Panel>
   );

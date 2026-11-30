@@ -27,6 +27,10 @@ export interface Project {
   discord_daily?: boolean;
   discord_hour?: number;
   discord_builds?: boolean;
+  discord_bot_set?: boolean;
+  discord_bug_channel?: string;
+  /** "ok|<ms>" or "err|<message>" from the host's last look at the bug channel. */
+  discord_bug_status?: string;
 }
 export interface Milestone {
   id: string;
@@ -56,6 +60,8 @@ export interface Task {
   milestone_id?: string | null;
   /** Where it came from, e.g. "Assets/Scripts/MiningLaser.cs:42" for a TODO comment. */
   ref?: string;
+  /** 👍 reactions on the Discord report it came from. */
+  votes?: number;
 }
 
 type Op = { kind: 'upsert'; id: string; body: Session } | { kind: 'delete'; id: string };

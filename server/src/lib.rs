@@ -48,7 +48,7 @@ type AppState = Arc<Inner>;
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
 }
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
@@ -106,6 +106,8 @@ CREATE TABLE IF NOT EXISTS editor_events(id TEXT PRIMARY KEY, project_id TEXT NO
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, at INTEGER NOT NULL, ms INTEGER NOT NULL DEFAULT 0,
   data TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS editor_events_proj_at ON editor_events(project_id, at);
+CREATE TABLE IF NOT EXISTS bug_links(message_id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL, channel_id TEXT NOT NULL, created INTEGER NOT NULL, replied INTEGER NOT NULL DEFAULT 0);
 "#;
 
 pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
@@ -130,6 +132,11 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "projects", "tz_offset", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&c, "projects", "discord_last_daily", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "projects", "discord_builds", "INTEGER NOT NULL DEFAULT 1")?;
+    add_column(&c, "projects", "discord_bot_token", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "discord_bug_channel", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "discord_bug_last", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "discord_bug_status", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "tasks", "votes", "INTEGER NOT NULL DEFAULT 0")?;
     number_tasks(&c)?;
     Ok(c)
 }
@@ -149,7 +156,7 @@ fn number_tasks(c: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn next_task_num(c: &Connection, project: &str) -> rusqlite::Result<i64> {
+pub(crate) fn next_task_num(c: &Connection, project: &str) -> rusqlite::Result<i64> {
     c.query_row("SELECT COALESCE(MAX(num),0)+1 FROM tasks WHERE project_id=?1", [project], |r| r.get(0))
 }
 
@@ -405,7 +412,8 @@ async fn list_projects(State(s): State<AppState>, headers: HeaderMap) -> R {
     let db = s.db.lock().unwrap();
     let mut st = db.prepare(
         "SELECT p.id, p.name, p.color, p.owner_id, (SELECT COUNT(*) FROM members m2 WHERE m2.project_id=p.id), p.github_repo, p.ai_instructions,
-            p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour, p.discord_builds
+            p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour, p.discord_builds,
+            p.discord_bot_token<>'', p.discord_bug_channel, p.discord_bug_status
          FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=?1 ORDER BY p.created",
     )?;
     let rows = st
@@ -419,7 +427,10 @@ async fn list_projects(State(s): State<AppState>, headers: HeaderMap) -> R {
                 "discord_webhook": if owner == u.id || u.is_admin { hook.clone() } else { String::new() },
                 "discord_set": !hook.is_empty(), "discord_live": r.get::<_, i64>(8)? != 0,
                 "discord_daily": r.get::<_, i64>(9)? != 0, "discord_hour": r.get::<_, i64>(10)?,
-                "discord_builds": r.get::<_, i64>(11)? != 0}))
+                "discord_builds": r.get::<_, i64>(11)? != 0,
+                // The bot token is never sent back, only whether one is set.
+                "discord_bot_set": r.get::<_, bool>(12)?, "discord_bug_channel": r.get::<_, String>(13)?,
+                "discord_bug_status": r.get::<_, String>(14)?}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -436,6 +447,10 @@ struct ProjectBody {
     discord_daily: Option<bool>,
     discord_hour: Option<i64>,
     discord_builds: Option<bool>,
+    /// Discord bot token for reading the bug reports channel ("" = remove).
+    discord_bot_token: Option<String>,
+    /// Channel id of the bug reports channel.
+    discord_bug_channel: Option<String>,
     /// Minutes to add to UTC to get the owner's local time (for the daily summary hour).
     tz_offset: Option<i64>,
 }
@@ -488,6 +503,21 @@ async fn patch_project(State(s): State<AppState>, headers: HeaderMap, Path(id): 
     }
     if let Some(v) = b.discord_daily {
         db.execute("UPDATE projects SET discord_daily=?1 WHERE id=?2", params![v as i64, id])?;
+    }
+    if let Some(t) = b.discord_bot_token {
+        let t = t.trim().trim_start_matches("Bot ").to_string();
+        if t.len() > 200 || t.contains(char::is_whitespace) {
+            return Err(bad("that doesn't look like a bot token"));
+        }
+        db.execute("UPDATE projects SET discord_bot_token=?1, discord_bug_status='' WHERE id=?2", params![t, id])?;
+    }
+    if let Some(c) = b.discord_bug_channel {
+        let c = c.trim().to_string();
+        if !c.is_empty() && (!c.chars().all(|x| x.is_ascii_digit()) || c.len() > 25) {
+            return Err(bad("the channel ID is a long number (right-click the channel → Copy Channel ID)"));
+        }
+        // Start from new messages in the newly picked channel.
+        db.execute("UPDATE projects SET discord_bug_channel=?1, discord_bug_last='', discord_bug_status='' WHERE id=?2", params![c, id])?;
     }
     if let Some(v) = b.discord_builds {
         db.execute("UPDATE projects SET discord_builds=?1 WHERE id=?2", params![v as i64, id])?;
@@ -873,7 +903,7 @@ async fn list_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
     let now = now_ms();
     let mut st = db.prepare(
         "SELECT t.id, t.title, t.category, t.status, t.created, t.updated,
-            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num, t.milestone_id, t.ref
+            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num, t.milestone_id, t.ref, t.votes
          FROM tasks t WHERE t.project_id=?1 ORDER BY t.created",
     )?;
     let rows = st
@@ -881,7 +911,7 @@ async fn list_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "category": r.get::<_, String>(2)?,
                 "status": r.get::<_, String>(3)?, "created": r.get::<_, i64>(4)?, "updated": r.get::<_, i64>(5)?,
                 "total_ms": r.get::<_, i64>(6)?, "estimate_min": r.get::<_, i64>(7)?, "num": r.get::<_, i64>(8)?,
-                "milestone_id": r.get::<_, Option<String>>(9)?, "ref": r.get::<_, String>(10)?}))
+                "milestone_id": r.get::<_, Option<String>>(9)?, "ref": r.get::<_, String>(10)?, "votes": r.get::<_, i64>(11)?}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))

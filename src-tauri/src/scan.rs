@@ -1,6 +1,7 @@
 //! Looking through a project folder:
 //!   - TODO / FIXME / HACK / BUG comments in code (they become tasks)
 //!   - art source files changed since they were last exported (.aseprite newer than its .png)
+//!   - design doc pages (Obsidian notes with a `status:` in their frontmatter) for GDD progress
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -155,6 +156,92 @@ pub fn stale_exports(folder: &Path) -> Vec<StaleExport> {
     out.sort_by(|a, b| b.source_changed.cmp(&a.source_changed));
     out.truncate(200);
     out
+}
+
+/// One design-doc page: an Obsidian note whose frontmatter has `status:` (idea / draft / done…).
+#[derive(Serialize, Debug)]
+pub struct DesignPage {
+    /// Path from the project folder, with forward slashes.
+    pub file: String,
+    pub title: String,
+    pub status: String,
+    pub kind: String,
+    pub owner: String,
+    pub words: usize,
+    pub modified: i64,
+}
+
+/// Frontmatter `key: value` pairs at the top of a Markdown file.
+fn frontmatter(text: &str) -> Option<HashMap<String, String>> {
+    let rest = text.strip_prefix("---")?;
+    let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n'))?;
+    let end = rest.find("\n---")?;
+    let mut m = HashMap::new();
+    for line in rest[..end].lines() {
+        if let Some((k, v)) = line.split_once(':') {
+            if !k.starts_with([' ', '\t', '-']) {
+                m.insert(k.trim().to_ascii_lowercase(), v.trim().trim_matches(['"', '\'']).to_string());
+            }
+        }
+    }
+    Some(m)
+}
+
+pub fn design_pages(folder: &Path) -> Vec<DesignPage> {
+    let mut out = Vec::new();
+    walk(folder, |p, ext| {
+        if ext != "md" || out.len() >= 3000 {
+            return;
+        }
+        let rel = p.strip_prefix(folder).unwrap_or(p).to_string_lossy().replace('\\', "/");
+        if rel.split('/').any(|part| part.eq_ignore_ascii_case("templates")) {
+            return;
+        }
+        let Ok(meta) = std::fs::metadata(p) else { return };
+        if meta.len() > 2_000_000 {
+            return;
+        }
+        let Ok(text) = std::fs::read_to_string(p) else { return };
+        let Some(fm) = frontmatter(&text) else { return };
+        let Some(status) = fm.get("status").filter(|s| !s.is_empty()) else { return };
+        let body = text.splitn(3, "\n---").nth(1).map(|b| b.trim_start_matches('-')).unwrap_or("");
+        out.push(DesignPage {
+            title: Path::new(&rel).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+            file: rel,
+            status: status.to_ascii_lowercase(),
+            kind: fm.get("type").cloned().unwrap_or_default(),
+            owner: fm.get("owner").cloned().unwrap_or_default(),
+            words: body.split_whitespace().filter(|w| w.chars().any(|c| c.is_alphanumeric())).count(),
+            modified: meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0),
+        });
+    });
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    out
+}
+
+#[cfg(test)]
+mod design_tests {
+    use super::*;
+
+    #[test]
+    fn reads_design_status_from_frontmatter() {
+        let d = std::env::temp_dir().join(format!("devtime-gdd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Docs/GDD/01 Mechanics")).unwrap();
+        std::fs::create_dir_all(d.join("Docs/GDD/Templates")).unwrap();
+        std::fs::write(d.join("Docs/GDD/01 Mechanics/Mining.md"), "---\ntype: mechanic\nstatus: draft\nowner: Bob\n---\n## Summary\nShoot rocks with a laser to get ore.\n").unwrap();
+        std::fs::write(d.join("Docs/GDD/01 Mechanics/Fuel.md"), "---\r\ntype: mechanic\r\nstatus: \"Done\"\r\n---\r\nFuel runs out.\r\n").unwrap();
+        std::fs::write(d.join("Docs/GDD/Templates/Mechanic.md"), "---\ntype: mechanic\nstatus: idea\n---\n").unwrap();
+        std::fs::write(d.join("Docs/GDD/Notes.md"), "no frontmatter here").unwrap();
+        let pages = design_pages(&d);
+        assert_eq!(pages.len(), 2, "{pages:?}");
+        assert_eq!(pages[1].title, "Mining");
+        assert_eq!(pages[1].status, "draft");
+        assert_eq!(pages[1].owner, "Bob");
+        assert_eq!(pages[1].words, 9);
+        assert_eq!(pages[0].status, "done");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 
 #[cfg(test)]

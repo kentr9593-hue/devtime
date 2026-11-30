@@ -372,3 +372,6 @@ pre.buginfo { background: var(--bg-elevated); border-radius: var(--radius-md); p
 .formlabel { display: block; margin: 8px 0 4px; }
 .field.full { width: 100%; box-sizing: border-box; }
 textarea.field.full { resize: vertical; font: inherit; }
+
+/* Game jam */
+.jam-left { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }

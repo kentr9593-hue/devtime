@@ -246,10 +246,13 @@ fn daily(db: &Connection, now: i64) {
 
 /// Runs alongside the server (stopped with it).
 pub(crate) async fn run(s: Arc<Inner>) {
+    let mut round = 0u64;
     loop {
         tokio::time::sleep(Duration::from_secs(60)).await;
         let s2 = s.clone();
         let _ = tokio::task::spawn_blocking(move || tick(&s2)).await;
+        poll_bugs(&s, round).await;
+        round += 1;
     }
 }
 
@@ -343,5 +346,270 @@ mod tests {
         assert_eq!(super::dur(3 * 3_600_000), "3h");
         assert!(super::valid_webhook("https://discord.com/api/webhooks/123/abc"));
         assert!(!super::valid_webhook("https://evil.example/api/webhooks/1"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bug_channel_becomes_tasks() {
+        use axum::{extract::Query, routing::get, Json, Router};
+        use std::collections::HashMap;
+        let replies: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+        let r2 = replies.clone();
+        let app = Router::new()
+            .route(
+                "/channels/42/messages",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    if q.get("after").is_none() {
+                        return Json(serde_json::json!([{ "id": "100", "content": "old message", "author": { "username": "bob", "bot": false } }]));
+                    }
+                    Json(serde_json::json!([
+                        { "id": "104", "type": 19, "content": "same here", "author": { "username": "jacob" }, "message_reference": { "message_id": "101" } },
+                        { "id": "101", "content": "Laser doesn't fire when **overheated**", "author": { "username": "jacob", "bot": false },
+                          "reactions": [{ "emoji": { "name": "👍" }, "count": 3 }] },
+                        { "id": "102", "webhook_id": "9", "content": "🐞 **Bug report** from Sam · Asteroid Miner 0.3\n> fell through the floor in sector 2\nScene `Sector2` · 60 FPS", "author": { "username": "Bug report", "bot": true } },
+                        { "id": "103", "content": "🟢 Bob started working", "author": { "username": "Devtime", "bot": true }, "webhook_id": "8" }
+                    ]))
+                })
+                .post(move |body: String| {
+                    let r = r2.clone();
+                    async move {
+                        r.lock().unwrap().push(body);
+                        Json(serde_json::json!({ "id": "200" }))
+                    }
+                }),
+            )
+            .route("/channels/42/messages/{id}", get(|| async { Json(serde_json::json!({ "id": "101", "reactions": [{ "emoji": { "name": "👍" }, "count": 5 }] })) }));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        std::env::set_var("DEVTIME_DISCORD_API", format!("http://{}", l.local_addr().unwrap()));
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+        let d = std::env::temp_dir().join(format!("devtime-bugs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
+             INSERT INTO projects(id,name,owner_id,created,discord_bot_token,discord_bug_channel) VALUES('p','Asteroid Miner','u',0,'tok','42');",
+        )
+        .unwrap();
+        let s = crate::new_state(conn, true);
+        poll_bugs(&s, 1).await; // first run: only remembers where the channel is
+        assert_eq!(s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        poll_bugs(&s, 1).await;
+        let tasks: Vec<(String, String, String, i64)> = {
+            let db = s.db.lock().unwrap();
+            let mut st = db.prepare("SELECT title, category, ref, votes FROM tasks ORDER BY num").unwrap();
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(tasks.len(), 2, "{tasks:?}");
+        assert_eq!(tasks[0], ("Bug: Laser doesn't fire when overheated".into(), "testing".into(), "discord-msg/101".into(), 3));
+        assert_eq!(tasks[1].0, "Bug: fell through the floor in sector 2");
+        // Polling again doesn't duplicate; 👍 count refreshes (round 0 checks votes).
+        poll_bugs(&s, 0).await;
+        assert_eq!(s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        assert_eq!(s.db.lock().unwrap().query_row("SELECT votes FROM tasks WHERE ref='discord-msg/101'", [], |r| r.get::<_, i64>(0)).unwrap(), 5);
+        // Finishing the task replies once.
+        s.db.lock().unwrap().execute("UPDATE tasks SET status='done' WHERE ref='discord-msg/101'", []).unwrap();
+        poll_bugs(&s, 1).await;
+        poll_bugs(&s, 1).await;
+        let r = replies.lock().unwrap().clone();
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].contains("Fixed (task #1)") && r[0].contains(r#""message_id":"101""#), "{}", r[0]);
+        let status: String = s.db.lock().unwrap().query_row("SELECT discord_bug_status FROM projects", [], |r| r.get(0)).unwrap();
+        assert!(status.starts_with("ok|"), "{status}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// ---------- bug reports channel → tasks ----------
+// The project owner adds a Discord bot (with the Message Content intent) to the server and picks a
+// channel. Every minute the host reads new messages there: each report (from a person, or from the
+// in-game Devtime Bug Reporter) becomes a Testing task, 👍 reactions count as votes, and when the task
+// is finished the bot replies "✅ Fixed" to the report.
+
+const API: &str = "https://discord.com/api/v10";
+
+/// Where Discord's API lives (tests point this at a fake server).
+fn api_base() -> String {
+    std::env::var("DEVTIME_DISCORD_API").unwrap_or_else(|_| API.to_string())
+}
+
+struct BugChannel {
+    project: String,
+    token: String,
+    channel: String,
+    last: String,
+}
+
+/// A task title from a report: the reporter's own words, first line, without Discord formatting.
+pub(crate) fn report_title(content: &str) -> String {
+    let lines: Vec<&str> = content.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    // Devtime Bug Reporter: "🐞 **Bug report** from Sam · Game 1.0" then "> what happened"
+    let pick = lines.iter().find(|l| l.starts_with('>')).copied().or_else(|| lines.iter().find(|l| !l.starts_with("🐞")).copied()).or(lines.first().copied()).unwrap_or("");
+    let clean: String = pick.trim_start_matches('>').replace(['*', '`', '_'], "").replace('\u{200b}', "").trim().to_string();
+    let mut t: String = clean.chars().take(90).collect();
+    if clean.chars().count() > 90 {
+        t.push('…');
+    }
+    if t.is_empty() {
+        "Bug report (see Discord)".into()
+    } else {
+        format!("Bug: {t}")
+    }
+}
+
+async fn discord_get(token: &str, path: &str) -> Result<serde_json::Value, String> {
+    let res = reqwest::Client::new()
+        .get(format!("{}{path}", api_base()))
+        .header("Authorization", format!("Bot {token}"))
+        .header("User-Agent", "Devtime (https://github.com/kentr9593-hue/devtime, 1)")
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| format!("couldn't reach Discord: {e}"))?;
+    let status = res.status();
+    let text = res.text().await.unwrap_or_default();
+    match status.as_u16() {
+        200 => serde_json::from_str(&text).map_err(|e| e.to_string()),
+        401 => Err("Discord says the bot token is wrong (reset it in the Developer Portal and paste the new one)".into()),
+        403 => Err("the bot can't read that channel (give it View Channel and Read Message History there)".into()),
+        404 => Err("Discord can't find that channel (check the channel ID)".into()),
+        429 => Err("Discord asked us to slow down; trying again in a minute".into()),
+        _ => Err(format!("Discord answered {status}")),
+    }
+}
+
+async fn discord_reply(token: &str, channel: &str, message: &str, content: &str) -> Result<(), String> {
+    let body = serde_json::json!({ "content": content, "message_reference": { "message_id": message, "fail_if_not_exists": false }, "allowed_mentions": { "parse": [] } });
+    let res = reqwest::Client::new()
+        .post(format!("{}/channels/{channel}/messages", api_base()))
+        .header("Authorization", format!("Bot {token}"))
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if res.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("Discord answered {}", res.status()))
+    }
+}
+
+fn thumbs(msg: &serde_json::Value) -> i64 {
+    msg["reactions"].as_array().map(|rs| rs.iter().filter(|r| r["emoji"]["name"].as_str() == Some("👍")).map(|r| r["count"].as_i64().unwrap_or(0)).sum()).unwrap_or(0)
+}
+
+/// Should this message become a task? Reports from people and from the in-game reporter; not bots, not replies.
+fn is_report(msg: &serde_json::Value) -> bool {
+    let bot = msg["author"]["bot"].as_bool().unwrap_or(false);
+    let webhook = msg["webhook_id"].is_string();
+    let reply = msg["message_reference"].is_object() || msg["type"].as_i64().unwrap_or(0) == 19;
+    let has_text = msg["content"].as_str().is_some_and(|c| !c.trim().is_empty());
+    let from_reporter = webhook && msg["author"]["username"].as_str() == Some("Bug report");
+    has_text && !reply && (!bot || from_reporter) && (!webhook || from_reporter)
+}
+
+async fn poll_channel(s: &Arc<Inner>, c: &BugChannel) -> Result<usize, String> {
+    let first_run = c.last.is_empty();
+    let path = if first_run { format!("/channels/{}/messages?limit=1", c.channel) } else { format!("/channels/{}/messages?after={}&limit=50", c.channel, c.last) };
+    let msgs = discord_get(&c.token, &path).await?;
+    let mut msgs: Vec<serde_json::Value> = msgs.as_array().cloned().unwrap_or_default();
+    // Oldest first (Discord ids grow over time).
+    msgs.sort_by_key(|m| m["id"].as_str().and_then(|i| i.parse::<u64>().ok()).unwrap_or(0));
+    let newest = msgs.last().and_then(|m| m["id"].as_str()).map(String::from);
+    let mut added = 0;
+    {
+        let db = s.db.lock().unwrap();
+        // On the first run only remember where the channel is now; old messages don't become tasks.
+        if !first_run {
+            for m in &msgs {
+                if !is_report(m) {
+                    continue;
+                }
+                let mid = m["id"].as_str().unwrap_or_default();
+                let exists: bool = db.query_row("SELECT 1 FROM bug_links WHERE message_id=?1", [mid], |_| Ok(())).is_ok();
+                if exists {
+                    continue;
+                }
+                let owner: String = db.query_row("SELECT owner_id FROM projects WHERE id=?1", [&c.project], |r| r.get(0)).unwrap_or_default();
+                let tid = crate::new_id();
+                let now = now_ms();
+                let num = crate::next_task_num(&db, &c.project).unwrap_or(0);
+                let title = report_title(m["content"].as_str().unwrap_or(""));
+                let ok = db.execute(
+                    "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id, ref, votes) VALUES(?1,?2,?3,'testing','todo',?4,?5,?5,0,?6,NULL,?7,?8)",
+                    params![tid, c.project, title, owner, now, num, format!("discord-msg/{mid}"), thumbs(m)],
+                );
+                if ok.is_ok() {
+                    let _ = db.execute("INSERT INTO bug_links(message_id, project_id, task_id, channel_id, created) VALUES(?1,?2,?3,?4,?5)", params![mid, c.project, tid, c.channel, now]);
+                    added += 1;
+                }
+            }
+        }
+        if let Some(n) = &newest {
+            let _ = db.execute("UPDATE projects SET discord_bug_last=?1 WHERE id=?2", params![n, c.project]);
+        } else if first_run {
+            // Empty channel: start from "now" so the next run reads everything new.
+            let _ = db.execute("UPDATE projects SET discord_bug_last='0' WHERE id=?1", [&c.project]);
+        }
+    }
+    Ok(added)
+}
+
+/// Every few minutes: refresh 👍 counts for open reports, and reply "✅ Fixed" to finished ones.
+async fn sync_links(s: &Arc<Inner>, c: &BugChannel, votes: bool) {
+    let links: Vec<(String, String, String, i64, i64)> = {
+        let db = s.db.lock().unwrap();
+        db.prepare(
+            "SELECT b.message_id, b.task_id, t.status, t.num, b.replied FROM bug_links b JOIN tasks t ON t.id=b.task_id
+             WHERE b.project_id=?1 AND b.channel_id=?2 AND (b.replied=0) ORDER BY b.created DESC LIMIT 40",
+        )
+        .and_then(|mut st| st.query_map(params![c.project, c.channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map(|rows| rows.filter_map(Result::ok).collect()))
+        .unwrap_or_default()
+    };
+    let mut changed = false;
+    for (mid, tid, status, num, _) in links {
+        if status == "done" {
+            if discord_reply(&c.token, &c.channel, &mid, &format!("✅ Fixed (task #{num}). Thanks for reporting it!")).await.is_ok() {
+                let db = s.db.lock().unwrap();
+                let _ = db.execute("UPDATE bug_links SET replied=1 WHERE message_id=?1", [&mid]);
+            }
+        } else if votes {
+            if let Ok(m) = discord_get(&c.token, &format!("/channels/{}/messages/{mid}", c.channel)).await {
+                let v = thumbs(&m);
+                let db = s.db.lock().unwrap();
+                if db.execute("UPDATE tasks SET votes=?1 WHERE id=?2 AND votes<>?1", params![v, tid]).unwrap_or(0) > 0 {
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed {
+        s.rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+pub(crate) async fn poll_bugs(s: &Arc<Inner>, round: u64) {
+    let channels: Vec<BugChannel> = {
+        let db = s.db.lock().unwrap();
+        db.prepare("SELECT id, discord_bot_token, discord_bug_channel, discord_bug_last FROM projects WHERE discord_bot_token<>'' AND discord_bug_channel<>''")
+            .and_then(|mut st| st.query_map([], |r| Ok(BugChannel { project: r.get(0)?, token: r.get(1)?, channel: r.get(2)?, last: r.get(3)? })).map(|rows| rows.filter_map(Result::ok).collect()))
+            .unwrap_or_default()
+    };
+    for c in channels {
+        let status = match poll_channel(s, &c).await {
+            Ok(n) => {
+                if n > 0 {
+                    s.rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                format!("ok|{}", now_ms())
+            }
+            Err(e) => format!("err|{e}"),
+        };
+        {
+            let db = s.db.lock().unwrap();
+            let _ = db.execute("UPDATE projects SET discord_bug_status=?1 WHERE id=?2", params![status, c.project]);
+        }
+        sync_links(s, &c, round % 5 == 0).await;
     }
 }

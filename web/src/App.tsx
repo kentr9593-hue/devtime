@@ -13,6 +13,7 @@ import { startTodoSync } from './todos';
 import { startArtReminders } from './art';
 import { saveClip, startClips, useClips } from './clips';
 import { startUnity, useUnityLive } from './unity';
+import { startJamChecks } from './jam';
 import { BugReportModal } from './views/BugReport';
 import { resolvePrompt, startTracker, useTracker } from './tracker';
 import { Modal } from './ui';
@@ -71,6 +72,7 @@ export default function App() {
     startArtReminders();
     startClips();
     startUnity();
+    startJamChecks();
     if (isDesktop && s.hostMode) void hostStart(s.hostPort).catch(() => {});
   }, []);
 
