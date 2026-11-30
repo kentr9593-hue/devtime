@@ -1,4 +1,4 @@
-import { Check, ChevronRight, FileUp, Flag, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, FileCode2, FileUp, Flag, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api, currentProjectId, mutate, refresh, useStore, type Milestone, type Task } from '../store';
 import { parseDuration, parseTaskList } from '../tasklist';
@@ -82,6 +82,11 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
                     {t.num > 0 && <span className="tasknum">#{t.num}</span>}
                     {t.title}
                   </div>
+                  {t.ref && (
+                    <div className="taskref" title="This task comes from a comment in your code. Delete the comment and the task is marked done.">
+                      <FileCode2 size={12} /> {t.ref}
+                    </div>
+                  )}
                   <div className="row between">
                     <div className="row">
                       <CatChip c={t.category} />

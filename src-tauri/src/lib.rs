@@ -1,5 +1,6 @@
 mod focus;
 mod idle;
+mod scan;
 mod timelapse;
 mod uninstall;
 
@@ -620,6 +621,25 @@ fn board_write(folder: String, rel: String, text: String, mtime: i64) -> Result<
     Ok(mtime_ms(&p))
 }
 
+// ---------- project folder scans ----------
+#[tauri::command]
+async fn scan_todos(folder: String) -> Vec<scan::Todo> {
+    let p = expand_home(&folder);
+    if folder.trim().is_empty() || !p.is_dir() {
+        return vec![];
+    }
+    tauri::async_runtime::spawn_blocking(move || scan::todos(&p)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn stale_exports(folder: String) -> Vec<scan::StaleExport> {
+    let p = expand_home(&folder);
+    if folder.trim().is_empty() || !p.is_dir() {
+        return vec![];
+    }
+    tauri::async_runtime::spawn_blocking(move || scan::stale_exports(&p)).await.unwrap_or_default()
+}
+
 // ---------- timelapse ----------
 fn timelapse_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     data_dir(app).map(|d| d.join("timelapse")).ok_or_else(|| "no app data folder".into())
@@ -855,6 +875,8 @@ pub fn run() {
             host_start,
             check_update,
             folder_info,
+            scan_todos,
+            stale_exports,
             timelapse_status,
             timelapse_capture,
             timelapse_days,

@@ -86,6 +86,7 @@ function begin(source: 'manual' | 'auto', template = t.template, startAt = Date.
     note: template.note,
     idle_trimmed: 0,
     source,
+    ...(t.branch ? { branch: t.branch } : {}),
   };
   lastPush = now;
   putSession(s);
@@ -349,6 +350,8 @@ async function followBranch() {
   const folder = pid ? (s.projectFolders[pid] ?? '') : '';
   const branch = folder ? await gitBranch(folder) : null;
   if (branch !== t.branch) set({ branch });
+  // Remember the branch on the running session (for time per branch).
+  if (branch && t.running && t.running.branch !== branch && t.running.project_id === pid) set({ running: { ...t.running, branch } });
   if (!pid || !branch || getState().loadedProject !== pid) return;
   // Only act when the branch changes, so picking a task by hand sticks.
   const key = `${pid}:${branch}`;

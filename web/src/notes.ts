@@ -54,8 +54,17 @@ export async function listCommits(repo: string, from: number, to: number): Promi
   return [...seen.values()].sort((a, b) => a.date - b.date);
 }
 
-export function commitList(commits: Commit[]) {
-  return commits.map((c) => `• ${c.message.split('\n')[0]}`).join('\n');
+/** "• Add laser VFX #6 (35m)": each commit with the time since the previous one (or since the session started). */
+export function commitList(commits: Commit[], sessionStart?: number) {
+  let prev = sessionStart ?? null;
+  return commits
+    .map((c) => {
+      const mins = prev !== null ? Math.round((c.date - prev) / MIN) : null;
+      prev = c.date;
+      const took = mins !== null && mins > 0 && mins < 12 * 60 ? ` (${mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`})` : '';
+      return `• ${c.message.split('\n')[0]}${took}`;
+    })
+    .join('\n');
 }
 
 /** Short devlog entry written by Claude, following the project's instructions. */
@@ -153,7 +162,7 @@ export async function generateFor(session: Session, mode: 'commits' | 'ai' = get
   const commits = await listCommits(project?.github_repo ?? '', from, to);
   if (commits.length === 0) return '';
   await linkCommitsToTasks(commits, session.project_id).catch(() => {});
-  let text = commitList(commits);
+  let text = commitList(commits, session.start);
   if (mode === 'ai') text = await aiSummary(commits, session, project);
   putSession({ ...session, auto_note: text });
   return text;

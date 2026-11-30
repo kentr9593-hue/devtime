@@ -1,4 +1,4 @@
-import { CalendarDays, ChartColumn, Clock3, Flame, Gauge, ListTodo, Target, Users } from 'lucide-react';
+import { CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Target, Users } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { HISTORY_DAYS, updateMe, useStore } from '../store';
 import { CatIcon, NumField, Panel, Seg } from '../ui';
@@ -52,6 +52,12 @@ export function StatsView() {
   const week0 = startOfWeek(now);
   const myWeek = sum(st.sessions.filter((s) => s.user_id === meId), week0, addDays(week0, 7));
   const goal = (st.user?.weekly_goal_min ?? 600) * 60_000;
+
+  const branchTotals = (() => {
+    const m = new Map<string, number>();
+    for (const x of sessions) if (x.branch) m.set(x.branch, (m.get(x.branch) ?? 0) + overlapMs(x, from, to, now));
+    return [...m.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  })();
 
   const taskTotals = st.tasks
     .map((t) => ({ t, ms: sum(sessions.filter((s) => s.task_id === t.id), from, to) }))
@@ -147,6 +153,24 @@ export function StatsView() {
             ))}
           </div>
         </Panel>
+
+        {branchTotals.length > 0 && (
+          <Panel icon={<GitBranch size={18} />} title="By branch">
+            <div className="list">
+              {branchTotals.map(([b, ms]) => (
+                <div key={b} className="estrow">
+                  <div className="row between small">
+                    <span className="mono">{b}</span>
+                    <span>{dur(ms)}</span>
+                  </div>
+                  <div className="hbar" style={{ height: 6 }}>
+                    <div style={{ width: `${(ms / branchTotals[0][1]) * 100}%`, background: 'var(--accent)' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
 
         <Panel icon={<Gauge size={18} />} title="Estimates vs. actual">
           <EstimateAccuracy tasks={st.tasks} />

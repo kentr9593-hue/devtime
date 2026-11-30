@@ -36,6 +36,10 @@ export interface Settings {
   projectBoards: Record<string, string>;
   /** Keep the task board and Devtime's tasks in sync. */
   boardSync: boolean;
+  /** Turn TODO/FIXME comments in the project's code into tasks (and finish them when the comment is gone). */
+  todoSync: boolean;
+  /** Notify when art files changed since they were last exported. */
+  staleExportReminder: boolean;
   /** Pomodoro: focus/break cycles while tracking. */
   pomodoro: boolean;
   pomoWork: number;
@@ -111,6 +115,8 @@ const defaults: Settings = {
   projectWords: {},
   projectBoards: {},
   boardSync: true,
+  todoSync: true,
+  staleExportReminder: true,
   pomodoro: false,
   pomoWork: 25,
   pomoBreak: 5,

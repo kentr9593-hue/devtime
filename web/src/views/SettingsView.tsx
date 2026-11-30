@@ -1,10 +1,13 @@
-import { AppWindow, ExternalLink, FolderGit2, GitBranch, MessageSquare, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
+import { AppWindow, Bug, ExternalLink, FolderGit2, GitBranch, MessageSquare, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
 import { autostartGet, autostartSet, backupNow, boardFind, backupRestore, backupsList, backupsOpenFolder, folderInfo, hostStart, hostStatus, isDesktop, openUrl, platformInfo, timelapseDays, timelapseDelete, timelapseMakeVideo, timelapseOpen, timelapseStatus, uninstallApp, uninstallPreview, type BackupInfo, type FolderInfo, type HostStatus, type PlatformInfo, type TimelapseDay, type TimelapseStatus, type UninstallPreview } from '../platform';
 import { hotkeyLabel, hotkeyStatus } from '../desktop';
 import { InstallHelp } from '../installs';
+import { BugReportsPage } from './BugReport';
 import { syncBoard, useBoardSync } from '../board';
+import { syncTodos, useTodoSync } from '../todos';
+import { scanArt, useStaleExports } from '../art';
 import { useTimelapse } from '../timelapse';
 import { checkNow, installUpdate, useUpdates } from '../updates';
 import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
@@ -18,7 +21,7 @@ const WINDOWS_INSTALL = 'irm https://github.com/kentr9593-hue/devtime/releases/l
 /** Adds the start/stop key and start-at-login lines to the Hyprland config (only once), then reloads it. */
 const HYPRLAND_SETUP = "grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, devtime --toggle\\nexec-once = devtime --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
-type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'github' | 'discord' | 'server' | 'appearance' | 'about';
+type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'github' | 'discord' | 'server' | 'appearance' | 'bugs' | 'about';
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
@@ -31,6 +34,7 @@ export function SettingsView() {
     { id: 'account', label: 'Account', icon: User },
     { id: 'server', label: 'Server', icon: Server },
     { id: 'appearance', label: 'Appearance', icon: SunMedium },
+    { id: 'bugs', label: 'Bug reports', icon: Bug },
     { id: 'about', label: 'About', icon: Info },
   ];
   return (
@@ -50,6 +54,7 @@ export function SettingsView() {
           {page === 'projects' && <ProjectFolders />}
           {page === 'github' && <GithubNotes />}
           {page === 'discord' && <DiscordSettings />}
+          {page === 'bugs' && <BugReportsPage />}
           {page === 'account' && <Account />}
           {page === 'server' && <ServerPage />}
           {page === 'appearance' && <Appearance />}
@@ -330,10 +335,17 @@ function ProjectFolders() {
       <Row k="Sync with task board" sub="Keeps an Obsidian Kanban board (like GDD/09 Tasks/Board.md) and Devtime’s tasks in step: new cards become tasks, moving a card moves the task, and finishing a task moves its card to Done. Set the board file per project below.">
         <OnOff value={s.boardSync} onChange={(boardSync) => setSettings({ boardSync })} />
       </Row>
+      <Row k="TODO comments become tasks" sub="TODO, FIXME, HACK and BUG comments in the project’s code (e.g. // TODO: tune laser overheating) show up as tasks with their file and line. Delete the comment and the task is marked done. FIXME and BUG go under Testing.">
+        <OnOff value={s.todoSync} onChange={(todoSync) => setSettings({ todoSync })} />
+      </Row>
+      <Row k="Remind me to re-export art" sub="While you track Art, a notification when an .aseprite/.psd/.kra/.blend file you edited is newer than its exported .png/.gif/.fbx.">
+        <OnOff value={s.staleExportReminder} onChange={(staleExportReminder) => setSettings({ staleExportReminder })} />
+      </Row>
       {st.projects.length === 0 && <p className="dim">No projects yet.</p>}
       {st.projects.map((p) => (
         <ProjectFolderRow key={p.id} id={p.id} name={p.name} current={p.id === cur} folder={s.projectFolders[p.id] ?? ''} words={s.projectWords[p.id] ?? ''} branch={p.id === cur ? tr.branch : null} matchWords={projectWords(p)} />
       ))}
+      <ScanStatus />
       {tr.app && (
         <p className="desc" style={{ marginTop: 10 }}>
           Window in front right now: <b>{tr.app}</b>
@@ -376,6 +388,50 @@ function ProjectFolderRow(props: { id: string; name: string; current: boolean; f
       <label className="dim small">Extra window words (optional, comma-separated)</label>
       <input className="field" value={words} placeholder="e.g. AsteroidMiner, AM" onChange={(e) => setWords(e.target.value)} onBlur={save} />
       <span className="dim small">Windows match when their title contains: {props.matchWords.length ? props.matchWords.join(', ') : '—'} (spaces, dashes and capitals ignored)</span>
+    </div>
+  );
+}
+
+/** Current project: TODO scan result and art files that need re-exporting. */
+function ScanStatus() {
+  const todo = useTodoSync();
+  const art = useStaleExports();
+  const st = useStore();
+  const pid = currentProjectId();
+  const s = useSettings();
+  const folder = pid ? s.projectFolders[pid] : '';
+  useEffect(() => {
+    if (folder) void scanArt();
+  }, [folder]);
+  if (!folder) return null;
+  const stale = art.list.filter((x) => x.export);
+  const never = art.list.filter((x) => !x.export);
+  const gap = (x: { source_changed: number; exported: number | null }) => {
+    const m = Math.round((x.source_changed - (x.exported ?? x.source_changed)) / 60_000);
+    return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)} days`;
+  };
+  return (
+    <div className="projfolder">
+      <b>{st.projects.find((p) => p.id === pid)?.name}: code and art</b>
+      <div className="row between">
+        <span className={`small ${todo.error ? 'err' : 'dim'}`}>
+          {todo.error ? todo.error : todo.lastScan ? `${todo.found} TODO comments in the code · scanned ${new Date(todo.lastScan).toLocaleTimeString()}${todo.lastChange ? ` · last change: ${todo.lastChange}` : ''}` : 'TODO comments: not scanned yet'}
+        </span>
+        <button className="btn" onClick={() => void syncTodos(true)}>
+          Scan now
+        </button>
+      </div>
+      <div className="row between" style={{ marginTop: 6 }}>
+        <span className="small">{stale.length ? <b className="err">{stale.length} art file{stale.length === 1 ? '' : 's'} changed since the last export</b> : <span className="ok">All exported art is up to date</span>}{never.length ? <span className="dim"> · {never.length} never exported</span> : null}</span>
+        <button className="btn" onClick={() => void scanArt()}>
+          Check art
+        </button>
+      </div>
+      {stale.slice(0, 8).map((x) => (
+        <div key={x.source} className="dim small mono">
+          {x.source} → {x.export} (edited {gap(x)} after it was exported)
+        </div>
+      ))}
     </div>
   );
 }

@@ -174,6 +174,22 @@ export const timelapseMakeVideo = (day: string) => invoke<string>('timelapse_mak
 export const timelapseDelete = (day: string) => invoke<void>('timelapse_delete', { day });
 export const timelapseOpen = (file?: string) => invoke<void>('timelapse_open', { file: file ?? null });
 
+// ---------- project folder scans ----------
+export interface CodeTodo {
+  file: string;
+  line: number;
+  kind: 'TODO' | 'FIXME' | 'HACK' | 'BUG';
+  text: string;
+}
+export interface StaleExport {
+  source: string;
+  export: string | null;
+  source_changed: number;
+  exported: number | null;
+}
+export const scanTodos = (folder: string) => (isDesktop && folder.trim() ? invoke<CodeTodo[]>('scan_todos', { folder }) : Promise.resolve([] as CodeTodo[]));
+export const staleExports = (folder: string) => (isDesktop && folder.trim() ? invoke<StaleExport[]>('stale_exports', { folder }) : Promise.resolve([] as StaleExport[]));
+
 // ---------- task board files ----------
 export async function boardFind(folder: string): Promise<string[]> {
   return isDesktop && folder.trim() ? invoke<string[]>('board_find', { folder }) : [];

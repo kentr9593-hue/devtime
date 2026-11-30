@@ -97,6 +97,9 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, project_id TEXT NOT NUL
   source TEXT NOT NULL DEFAULT 'manual', updated INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_proj_start ON sessions(project_id, start);
 CREATE INDEX IF NOT EXISTS sessions_running ON sessions(end) WHERE end IS NULL;
+CREATE TABLE IF NOT EXISTS bug_reports(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT, title TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', info TEXT NOT NULL DEFAULT '', logs TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open', created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS milestones(id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   name TEXT NOT NULL, due INTEGER, created INTEGER NOT NULL);
 "#;
@@ -114,6 +117,8 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "sessions", "worked_on", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "tasks", "num", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&c, "tasks", "milestone_id", "TEXT")?;
+    add_column(&c, "tasks", "ref", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "sessions", "branch", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "projects", "discord_webhook", "TEXT NOT NULL DEFAULT ''")?;
     add_column(&c, "projects", "discord_live", "INTEGER NOT NULL DEFAULT 1")?;
     add_column(&c, "projects", "discord_daily", "INTEGER NOT NULL DEFAULT 1")?;
@@ -179,6 +184,8 @@ fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/discord/test", post(discord_test))
         .route("/api/projects/{id}/milestones", get(list_milestones).post(create_milestone))
         .route("/api/milestones/{id}", axum::routing::patch(patch_milestone).delete(delete_milestone))
+        .route("/api/bugs", get(list_bugs).post(create_bug))
+        .route("/api/bugs/{id}", axum::routing::patch(patch_bug).delete(delete_bug))
         .route("/api/projects/{id}/members/{uid}", delete(remove_member))
         .route("/api/projects/{id}/tasks", get(list_tasks).post(create_task))
         .route("/api/projects/{id}/tasks/import", post(import_tasks))
@@ -500,6 +507,91 @@ async fn discord_test(State(s): State<AppState>, headers: HeaderMap, Path(id): P
     Ok(Json(json!({"ok": true})))
 }
 
+// ---------- bug reports (about Devtime itself) ----------
+#[derive(Deserialize)]
+struct BugBody {
+    title: Option<String>,
+    details: Option<String>,
+    /// App version, OS, settings summary… (JSON text from the app)
+    info: Option<String>,
+    /// Recent errors and log lines from the app.
+    logs: Option<String>,
+    project_id: Option<String>,
+    status: Option<String>,
+}
+
+async fn create_bug(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<BugBody>) -> R {
+    let u = auth(&s, &headers)?;
+    let title: String = b.title.unwrap_or_default().trim().chars().take(200).collect();
+    if title.is_empty() {
+        return Err(bad("say in a few words what went wrong"));
+    }
+    let id = new_id();
+    let db = s.db.lock().unwrap();
+    db.execute(
+        "INSERT INTO bug_reports(id, user_id, project_id, title, details, info, logs, created) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![
+            id,
+            u.id,
+            b.project_id,
+            title,
+            b.details.unwrap_or_default().chars().take(10_000).collect::<String>(),
+            b.info.unwrap_or_default().chars().take(20_000).collect::<String>(),
+            b.logs.unwrap_or_default().chars().take(60_000).collect::<String>(),
+            now_ms()
+        ],
+    )?;
+    // Let the team know in Discord, if the project has it set up.
+    if let Some(h) = b.project_id.as_deref().filter(|p| is_member(&db, p, &u.id).unwrap_or(false)).and_then(|p| discord::hook(&db, p)) {
+        let who: String = db.query_row("SELECT display_name FROM users WHERE id=?1", [&u.id], |r| r.get(0)).unwrap_or_default();
+        discord::post(h.url, format!("🐞 **{who}** reported a Devtime bug: {title}"));
+    }
+    bump(&s);
+    Ok(Json(json!({"id": id})))
+}
+
+/// Admins (the host's first account) see every report; everyone else sees their own.
+async fn list_bugs(State(s): State<AppState>, headers: HeaderMap) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    let mut st = db.prepare(
+        "SELECT b.id, b.user_id, u.display_name, b.title, b.details, b.info, b.logs, b.status, b.created FROM bug_reports b JOIN users u ON u.id=b.user_id
+         WHERE ?1 OR b.user_id=?2 ORDER BY b.created DESC LIMIT 200",
+    )?;
+    let rows = st
+        .query_map(params![u.is_admin, u.id], |r| {
+            Ok(json!({"id": r.get::<_, String>(0)?, "user_id": r.get::<_, String>(1)?, "user_name": r.get::<_, String>(2)?, "title": r.get::<_, String>(3)?,
+                "details": r.get::<_, String>(4)?, "info": r.get::<_, String>(5)?, "logs": r.get::<_, String>(6)?, "status": r.get::<_, String>(7)?,
+                "created": r.get::<_, i64>(8)?}))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!(rows)))
+}
+
+async fn patch_bug(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<BugBody>) -> R {
+    let u = auth(&s, &headers)?;
+    if !u.is_admin {
+        return Err(forbidden());
+    }
+    let db = s.db.lock().unwrap();
+    if let Some(st) = b.status {
+        if !["open", "fixed", "wontfix"].contains(&st.as_str()) {
+            return Err(bad("status must be open, fixed or wontfix"));
+        }
+        db.execute("UPDATE bug_reports SET status=?1 WHERE id=?2", params![st, id])?;
+    }
+    bump(&s);
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn delete_bug(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    db.execute("DELETE FROM bug_reports WHERE id=?1 AND (?2 OR user_id=?3)", params![id, u.is_admin, u.id])?;
+    bump(&s);
+    Ok(Json(json!({"ok": true})))
+}
+
 // ---------- milestones ----------
 async fn list_milestones(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> R {
     let u = auth(&s, &headers)?;
@@ -642,7 +734,7 @@ async fn list_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
     let now = now_ms();
     let mut st = db.prepare(
         "SELECT t.id, t.title, t.category, t.status, t.created, t.updated,
-            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num, t.milestone_id
+            COALESCE((SELECT SUM(COALESCE(x.end, ?2) - x.start) FROM sessions x WHERE x.task_id=t.id), 0), t.estimate_min, t.num, t.milestone_id, t.ref
          FROM tasks t WHERE t.project_id=?1 ORDER BY t.created",
     )?;
     let rows = st
@@ -650,7 +742,7 @@ async fn list_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
             Ok(json!({"id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "category": r.get::<_, String>(2)?,
                 "status": r.get::<_, String>(3)?, "created": r.get::<_, i64>(4)?, "updated": r.get::<_, i64>(5)?,
                 "total_ms": r.get::<_, i64>(6)?, "estimate_min": r.get::<_, i64>(7)?, "num": r.get::<_, i64>(8)?,
-                "milestone_id": r.get::<_, Option<String>>(9)?}))
+                "milestone_id": r.get::<_, Option<String>>(9)?, "ref": r.get::<_, String>(10)?}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -667,6 +759,9 @@ struct TaskBody {
     milestone_id: Option<String>,
     /// Import only: milestone by name (created if needed).
     milestone: Option<String>,
+    /// Where the task came from, e.g. "Assets/Scripts/MiningLaser.cs:42" for a TODO comment.
+    #[serde(rename = "ref")]
+    ref_: Option<String>,
 }
 fn clean_status(st: &str) -> Result<String, ApiErr> {
     if ["todo", "doing", "done"].contains(&st) { Ok(st.into()) } else { Err(bad("status must be todo, doing or done")) }
@@ -690,8 +785,8 @@ async fn create_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pa
         None => None,
     };
     db.execute(
-        "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,?10)",
-        params![tid, id, title, cat, status, u.id, now, est, num, ms],
+        "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id, ref) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,?10,?11)",
+        params![tid, id, title, cat, status, u.id, now, est, num, ms, b.ref_.unwrap_or_default().chars().take(300).collect::<String>()],
     )?;
     bump(&s);
     Ok(Json(json!({"id": tid, "num": num})))
@@ -734,8 +829,8 @@ async fn import_tasks(State(s): State<AppState>, headers: HeaderMap, Path(id): P
             None => None,
         };
         tx.execute(
-            "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,?10)",
-            params![new_id(), id, title, cat, status, u.id, now, est, num, ms],
+            "INSERT INTO tasks(id, project_id, title, category, status, created_by, created, updated, estimate_min, num, milestone_id, ref) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8,?9,?10,?11)",
+            params![new_id(), id, title, cat, status, u.id, now, est, num, ms, b.ref_.clone().unwrap_or_default().chars().take(300).collect::<String>()],
         )?;
         num += 1;
         added += 1;
@@ -763,6 +858,9 @@ async fn patch_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
     if let Some(e) = b.estimate_min {
         db.execute("UPDATE tasks SET estimate_min=?1, updated=?3 WHERE id=?2", params![e.clamp(0, 100_000), id, now])?;
     }
+    if let Some(r) = b.ref_ {
+        db.execute("UPDATE tasks SET ref=?1 WHERE id=?2", params![r.chars().take(300).collect::<String>(), id])?;
+    }
     if let Some(m) = b.milestone_id {
         let m = if m.is_empty() {
             None
@@ -787,13 +885,14 @@ async fn delete_task(State(s): State<AppState>, headers: HeaderMap, Path(id): Pa
 }
 
 // ---------- sessions ----------
-const SESSION_COLS: &str = "s.id, s.project_id, s.user_id, u.display_name, s.task_id, s.category, s.start, s.end, s.last_seen, s.note, s.idle_trimmed, s.source, s.auto_note, s.worked_on";
+const SESSION_COLS: &str = "s.id, s.project_id, s.user_id, u.display_name, s.task_id, s.category, s.start, s.end, s.last_seen, s.note, s.idle_trimmed, s.source, s.auto_note, s.worked_on, s.branch";
 fn session_row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     Ok(json!({"id": r.get::<_, String>(0)?, "project_id": r.get::<_, String>(1)?, "user_id": r.get::<_, String>(2)?,
         "user_name": r.get::<_, String>(3)?, "task_id": r.get::<_, Option<String>>(4)?, "category": r.get::<_, String>(5)?,
         "start": r.get::<_, i64>(6)?, "end": r.get::<_, Option<i64>>(7)?, "last_seen": r.get::<_, i64>(8)?,
         "note": r.get::<_, String>(9)?, "idle_trimmed": r.get::<_, i64>(10)?, "source": r.get::<_, String>(11)?,
-        "auto_note": r.get::<_, String>(12)?, "worked_on": r.get::<_, String>(13)?}))
+        "auto_note": r.get::<_, String>(12)?, "worked_on": r.get::<_, String>(13)?,
+        "branch": r.get::<_, String>(14)?}))
 }
 
 #[derive(Deserialize)]
@@ -845,6 +944,8 @@ struct SessionBody {
     auto_note: Option<String>,
     /// Scenes and files seen in work-app window titles, one per line. Omitted = keep what's stored.
     worked_on: Option<String>,
+    /// Git branch checked out while tracking. Omitted = keep what's stored.
+    branch: Option<String>,
 }
 
 /// Create-or-update by client-generated id. Idempotent, so offline clients can safely replay.
@@ -878,15 +979,16 @@ async fn upsert_session(State(s): State<AppState>, headers: HeaderMap, Json(b): 
     let note: String = b.note.unwrap_or_default().chars().take(4000).collect();
     let auto_note: Option<String> = b.auto_note.map(|a| a.chars().take(8000).collect());
     let worked_on: Option<String> = b.worked_on.map(|a| a.chars().take(4000).collect());
+    let branch: Option<String> = b.branch.map(|a| a.chars().take(200).collect());
     let source = b.source.unwrap_or_else(|| "manual".into());
     db.execute(
-        "INSERT INTO sessions(id, project_id, user_id, task_id, category, start, end, last_seen, note, idle_trimmed, source, updated, auto_note, worked_on)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,COALESCE(?13,''),COALESCE(?14,''))
+        "INSERT INTO sessions(id, project_id, user_id, task_id, category, start, end, last_seen, note, idle_trimmed, source, updated, auto_note, worked_on, branch)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,COALESCE(?13,''),COALESCE(?14,''),COALESCE(?15,''))
          ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id, task_id=excluded.task_id, category=excluded.category,
            start=excluded.start, end=excluded.end, last_seen=excluded.last_seen, note=excluded.note,
            idle_trimmed=excluded.idle_trimmed, source=excluded.source, updated=excluded.updated,
-           auto_note=COALESCE(?13, sessions.auto_note), worked_on=COALESCE(?14, sessions.worked_on)",
-        params![b.id, b.project_id, u.id, task_id, cat, b.start, b.end, last_seen, note, b.idle_trimmed.unwrap_or(0), source, now, auto_note, worked_on],
+           auto_note=COALESCE(?13, sessions.auto_note), worked_on=COALESCE(?14, sessions.worked_on), branch=COALESCE(?15, sessions.branch)",
+        params![b.id, b.project_id, u.id, task_id, cat, b.start, b.end, last_seen, note, b.idle_trimmed.unwrap_or(0), source, now, auto_note, worked_on, branch],
     )?;
     if b.end.is_none() {
         discord::on_running(&s, &db, &b.project_id, &u.id, &b.id, b.start, &cat, task_id.as_deref());

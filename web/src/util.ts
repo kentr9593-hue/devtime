@@ -90,6 +90,8 @@ export interface Session {
   auto_note?: string;
   /** Scenes and files seen in work-app window titles during the session, one per line. */
   worked_on?: string;
+  /** Git branch checked out in the project folder while tracking. */
+  branch?: string;
   pending?: boolean;
 }
 

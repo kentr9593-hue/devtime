@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { httpRequest, isDesktop } from './platform';
 import { getSettings, setSettings } from './settings';
+import { logEvent } from './logs';
 import { addDays, DAY, loadRaw, save, startOfDay, type Category, type Session } from './util';
 
 export interface User {
@@ -52,6 +53,8 @@ export interface Task {
   /** Short number per project (#12), for commit messages. */
   num: number;
   milestone_id?: string | null;
+  /** Where it came from, e.g. "Assets/Scripts/MiningLaser.cs:42" for a TODO comment. */
+  ref?: string;
 }
 
 type Op = { kind: 'upsert'; id: string; body: Session } | { kind: 'delete'; id: string };
@@ -234,6 +237,7 @@ export async function refresh(force = false) {
     set({ online: true, loaded: true, lastSync: Date.now(), error: null });
   } catch (e) {
     const err = e as ApiError;
+    if (err.message !== state.error) logEvent('sync', `${err.status} ${err.message}`);
     set({ online: err.status !== 0, error: err.message, loaded: state.loaded || err.status !== 0 });
   } finally {
     refreshing = false;

@@ -1,4 +1,4 @@
-import { ChartColumn, History, ListTodo, Minus, Pin, PinOff, Settings as Gear, Timer, Users, X } from 'lucide-react';
+import { Bug, ChartColumn, History, ListTodo, Minus, Pin, PinOff, Settings as Gear, Timer, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { hostStart, isDesktop, platformInfo, windowAction } from './platform';
 import { setSettings, useSettings } from './settings';
@@ -9,6 +9,9 @@ import { installUpdate, startUpdateChecks, useUpdates } from './updates';
 import { startBoardSync } from './board';
 import { startTimelapse, useTimelapse } from './timelapse';
 import { startPomodoro } from './pomodoro';
+import { startTodoSync } from './todos';
+import { startArtReminders } from './art';
+import { BugReportModal } from './views/BugReport';
 import { resolvePrompt, startTracker, useTracker } from './tracker';
 import { Modal } from './ui';
 import { catInfo, dur } from './util';
@@ -43,6 +46,7 @@ export default function App() {
   const tl = useTimelapse();
   const [tab, setTab] = useState<Tab>('timer');
   const [pinned, setPinned] = useState(false);
+  const [bugOpen, setBugOpen] = useState(false);
   const [version, setVersion] = useState('');
 
   useEffect(() => {
@@ -59,6 +63,8 @@ export default function App() {
     startUpdateChecks();
     startBoardSync();
     startTimelapse();
+    startTodoSync();
+    startArtReminders();
     if (isDesktop && s.hostMode) void hostStart(s.hostPort).catch(() => {});
   }, []);
 
@@ -98,6 +104,11 @@ export default function App() {
           Devtime{project && st.projects.length > 1 ? <span className="dim" style={{ fontWeight: 600 }}> · {project.name}</span> : ''}
         </div>
         <div className="winbtns" data-tauri-drag-region>
+          {st.token && (
+            <button className="iconbtn" title="Report a bug in Devtime" aria-label="Report a bug" onClick={() => setBugOpen(true)}>
+              <Bug size={17} />
+            </button>
+          )}
           {isDesktop && (
             <>
               <button
@@ -176,6 +187,7 @@ export default function App() {
         </div>
       </footer>
 
+      {bugOpen && <BugReportModal onClose={() => setBugOpen(false)} />}
       {tr.prompt && (
         <Modal title="Welcome back" onClose={() => resolvePrompt('stop')}>
           <p className="desc">

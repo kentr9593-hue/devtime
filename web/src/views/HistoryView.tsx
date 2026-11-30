@@ -1,4 +1,4 @@
-import { CalendarRange, Download, FileCode2, GitCommitHorizontal, History, Pencil } from 'lucide-react';
+import { CalendarRange, Download, ScrollText, FileCode2, GitCommitHorizontal, History, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { CatChip, Empty, Panel, Seg } from '../ui';
@@ -8,6 +8,7 @@ const catLabel = (c: string) => catInfo(c).label;
 import { SessionEditor } from './SessionEditor';
 import { Timeline } from './Timeline';
 import { WeeklySummary } from './WeeklySummary';
+import { PatchNotes } from './PatchNotes';
 
 export function HistoryView() {
   const st = useStore();
@@ -16,6 +17,7 @@ export function HistoryView() {
   const [limitDays, setLimitDays] = useState(14);
   const [view, setView] = useState<'list' | 'timeline'>('list');
   const [weekly, setWeekly] = useState(false);
+  const [patch, setPatch] = useState(false);
 
   const filtered = useMemo(() => st.sessions.filter((s) => who === 'all' || s.user_id === who), [st.sessions, who]);
   const days = useMemo(() => {
@@ -66,6 +68,9 @@ export function HistoryView() {
             onChange={setWho}
             options={[{ v: 'all', label: 'Everyone' }, ...st.members.map((m) => ({ v: m.id, label: m.id === st.user?.id ? 'Me' : m.display_name }))]}
           />
+          <button className="btn" onClick={() => setPatch(true)} title="Patch notes from finished tasks">
+            <ScrollText size={15} /> Patch notes
+          </button>
           <button className="btn" onClick={() => setWeekly(true)} title="Write up this week">
             <CalendarRange size={15} /> Weekly
           </button>
@@ -125,6 +130,7 @@ export function HistoryView() {
       )}
       {editing && <SessionEditor session={editing} onClose={() => setEditing(null)} />}
       {weekly && <WeeklySummary who={who} onClose={() => setWeekly(false)} />}
+      {patch && <PatchNotes onClose={() => setPatch(false)} />}
     </Panel>
   );
 }
