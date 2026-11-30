@@ -66,6 +66,19 @@ pub fn active_app() -> Option<String> {
 /// "<exe name> <window title>", e.g. "Unity My Game - SampleScene" or "Code main.cs - Visual Studio Code".
 #[cfg(target_os = "windows")]
 fn windows_app() -> Option<String> {
+    let (exe, title) = windows_front()?;
+    let s = format!("{exe} {title}").trim().to_string();
+    (!s.is_empty()).then_some(s)
+}
+
+#[cfg(target_os = "windows")]
+fn windows_exe() -> Option<String> {
+    windows_front().map(|(exe, _)| exe).filter(|e| !e.is_empty())
+}
+
+/// (program name, window title) of the window in front.
+#[cfg(target_os = "windows")]
+fn windows_front() -> Option<(String, String)> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId};
@@ -93,9 +106,29 @@ fn windows_app() -> Option<String> {
                 CloseHandle(h);
             }
         }
-        let s = format!("{exe} {title}").trim().to_string();
-        (!s.is_empty()).then_some(s)
+        Some((exe, title))
     }
+}
+
+/// Just the name of the app in front (never the window title), for screen time.
+pub fn active_app_name() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        return hyprland_class(&run("hyprctl", &["activewindow", "-j"])?);
+    }
+    #[cfg(windows)]
+    {
+        // "<exe> <title>": keep the program name only.
+        return windows_exe();
+    }
+    // Mac and X11 already give just the app's name.
+    #[allow(unreachable_code)]
+    active_app()
+}
+
+fn hyprland_class(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    v["class"].as_str().map(str::trim).filter(|c| !c.is_empty()).map(String::from)
 }
 
 /// Is a full-screen window in front? Only Hyprland can say; elsewhere false.
@@ -110,6 +143,14 @@ fn is_fullscreen(json: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn app_name_never_includes_the_title() {
+        let json = r#"{"class":"firefox","title":"My bank - secret page"}"#;
+        assert_eq!(super::hyprland_class(json).as_deref(), Some("firefox"));
+        assert_eq!(super::hyprland_class(r#"{"class":"","title":"x"}"#), None);
+        assert_eq!(super::hyprland_class("{}"), None);
+    }
+
     #[test]
     fn hyprland_fullscreen() {
         assert!(super::is_fullscreen(r#"{"class":"x","fullscreen":2}"#));

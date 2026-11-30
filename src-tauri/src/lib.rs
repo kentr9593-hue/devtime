@@ -8,6 +8,7 @@ mod migrate;
 mod obs;
 mod recordings;
 mod scan;
+mod screentime;
 mod system;
 mod timelapse;
 mod tray;
@@ -175,6 +176,9 @@ pub fn run() {
             capture::card_post,
             obs::obs_status,
             obs::obs_connect,
+            screentime::screentime_set,
+            screentime::screentime_days,
+            screentime::screentime_clear,
             recordings::marker_drop,
             recordings::marker_pending,
             recordings::recording_list,
@@ -232,6 +236,7 @@ pub fn run() {
             show(app);
         }
         if let tauri::RunEvent::Exit = event {
+            screentime::flush_pending(app);
             clips::stop();
             unity::cleanup();
         }
