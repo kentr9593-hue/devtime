@@ -23,10 +23,14 @@ export function splitDay(day: { apps: Record<string, number> }, distracting: str
 
 export type Parts = Partial<Record<Category, number>>;
 
+/** Windows only tells screen time the program's file name; these don't look like the app's name. */
+const PROGRAM_NAMES: Record<string, string> = { devenv: 'Visual Studio', fl: 'FL Studio', fl64: 'FL Studio' };
+
 export function byCategory(apps: Record<string, number>, rules: FocusRule[]): Parts {
   const parts: Parts = {};
   for (const [app, ms] of Object.entries(apps)) {
-    const c = categoryFor(app, rules) ?? 'other';
+    const known = PROGRAM_NAMES[app.toLowerCase()];
+    const c = categoryFor(known ? `${app} ${known}` : app, rules) ?? 'other';
     parts[c] = (parts[c] ?? 0) + ms;
   }
   return parts;

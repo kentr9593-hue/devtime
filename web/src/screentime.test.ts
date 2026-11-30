@@ -54,3 +54,13 @@ describe('screen time graphs', () => {
     expect(bars[0]).toEqual({});
   });
 });
+
+describe('Windows program names', () => {
+  const r = [{ match: 'Visual Studio', category: 'code' as const }, { match: 'FL Studio', category: 'audio' as const }];
+  it('colours devenv and FL64 like the apps they are', () => {
+    expect(byCategory({ devenv: H, FL64: H }, r)).toEqual({ code: H, audio: H });
+  });
+  it('still matches a rule written for the program name', () => {
+    expect(byCategory({ devenv: H }, [{ match: 'devenv', category: 'testing' as const }])).toEqual({ testing: H });
+  });
+});
