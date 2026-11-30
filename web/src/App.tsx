@@ -20,6 +20,7 @@ import { Modal } from './ui';
 import { catInfo, dur } from './util';
 import { HistoryView } from './views/HistoryView';
 import { Login } from './views/Login';
+import { PresetPicker } from './views/PresetPicker';
 import { SettingsView } from './views/SettingsView';
 import { StatsView } from './views/StatsView';
 import { TasksView } from './views/TasksView';
@@ -140,6 +141,7 @@ export default function App() {
         </div>
       </header>
 
+      {st.token && st.loaded && !s.presetChosen && <PresetPicker />}
       {!st.token ? (
         <main className="main flush">
           <div style={{ flex: 1 }}>

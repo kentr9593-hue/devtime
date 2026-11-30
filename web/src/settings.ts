@@ -1,7 +1,7 @@
 import type { FeatureId } from './presets';
 import { BURNOUT_DEFAULTS, type BurnoutLimits } from './burnout';
 import { useSyncExternalStore } from 'react';
-import { load, save, type Category } from './util';
+import { load, loadRaw, save, type Category } from './util';
 
 export type TrackingMode = 'manual' | 'idle' | 'focus';
 export type OnReturn = 'resume' | 'ask' | 'stay';
@@ -82,6 +82,10 @@ export interface Settings {
   wrappedDismissed: number[];
   /** Which tools are shown on this computer (a preset sets them). Missing = shown. */
   features: Partial<Record<FeatureId, boolean>>;
+  /** The first-launch preset picker has been answered (or skipped). */
+  presetChosen: boolean;
+  /** Count time per app, all day (this computer only). */
+  screenTime: boolean;
   /** Vertical timelapse: the whole screen on a blurred background, or the centre cut out. */
   timelapseVertical: 'vertical-blur' | 'vertical-crop';
   breakMinutes: number;
@@ -175,6 +179,8 @@ const defaults: Settings = {
   burnoutLimits: BURNOUT_DEFAULTS,
   wrappedDismissed: [],
   features: {},
+  presetChosen: false,
+  screenTime: false,
   timelapseVertical: 'vertical-blur',
   breakMinutes: 90,
   clips: false,
@@ -187,7 +193,14 @@ const defaults: Settings = {
   unityBuildNotify: true,
 };
 
-let current: Settings = load(KEY, defaults);
+/** The first-launch preset picker is for new people: someone updating already has settings. */
+function loadSettings(): Settings {
+  const saved = loadRaw<Partial<Settings> | null>(KEY, null);
+  const loaded = load(KEY, defaults);
+  return saved && saved.presetChosen === undefined ? { ...loaded, presetChosen: true } : loaded;
+}
+
+let current: Settings = loadSettings();
 const listeners = new Set<() => void>();
 
 export function getSettings() {

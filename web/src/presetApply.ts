@@ -7,9 +7,9 @@ export async function applyPreset(projectId: string, preset: PresetId): Promise<
   const st = getState();
   const project = st.projects.find((p) => p.id === projectId);
   const owner = !!project && (project.owner_id === st.user?.id || !!st.user?.is_admin);
-  // Only the owner changes the project itself; older hosts have no presets. Own names are cleared:
-  // they belonged to the old preset.
-  if (owner && project.preset !== undefined) await mutate('PATCH', `/api/projects/${projectId}`, { preset, category_labels: {} });
+  // Only the owner changes the project itself; older hosts have no presets. Switching clears own names
+  // (they belonged to the old preset); choosing the same preset keeps them.
+  if (owner && project.preset !== undefined && project.preset !== preset) await mutate('PATCH', `/api/projects/${projectId}`, { preset, category_labels: {} });
   const p = PRESETS[preset];
   setSettings({ focusRules: mergeRules(getSettings().focusRules, p.rules), features: { ...p.features } });
 }
