@@ -2,13 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Working with Bob
+## Working with the maintainer
 
-- Bob is a CS student. Claude writes the code; Bob polishes it.
-- Bob is on Arch Linux with Hyprland. Give terminal commands for that setup, as **one copy-paste block** (chain steps with `&&` instead of splitting them across several blocks).
+- Claude writes the code; the maintainer polishes it.
+- The maintainer is on Arch Linux with Hyprland. Give terminal commands for that setup, as **one copy-paste block** (chain steps with `&&` instead of splitting them across several blocks).
 - **Git:** commit and push to `main` on GitHub when a change is finished and working (it builds and the tests pass). Write clear commit messages: a short summary line, then a body that explains what changed and why when that isn't obvious.
-- **Releases:** run `bash scripts/release.sh` only when Bob says "release it". Pushing to `main` doesn't publish anything; GitHub Actions builds the Mac/Linux/Windows apps only for a version tag, which `release.sh` creates.
-- **Rename in progress:** the app is being renamed from Devtime to Logbook. Use "Logbook" in new user-facing text. Many identifiers still say "devtime": crate names, `devtime_server`, the `dev.robertkent.devtime` bundle id, `devtime.*` localStorage keys, the Unity package `com.devtime.bridge`, the `devtime-update` script and the GitHub repo URL. Don't rename those on the side. Changing any of them affects installed apps and saved data, so plan it as its own change with Bob.
+- **Releases:** run `bash scripts/release.sh` only when the maintainer says "release it". Pushing to `main` doesn't publish anything; GitHub Actions builds the Mac/Linux/Windows apps only for a version tag, which `release.sh` creates.
+- **Rename in progress:** the app is being renamed from Devtime to Logbook. Use "Logbook" in new user-facing text. Many identifiers still say "devtime": crate names, `devtime_server`, the `dev.robertkent.devtime` bundle id, `devtime.*` localStorage keys, the Unity package `com.devtime.bridge`, the `devtime-update` script and the GitHub repo URL. Don't rename those on the side. Changing any of them affects installed apps and saved data, so plan it as its own change with the maintainer.
 
 ## What this is
 
@@ -33,7 +33,7 @@ cargo test -p devtime <name>     # src-tauri unit tests (scan.rs, clips.rs, unit
 There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) is the type check.
 
 - `python3 scripts/unity-meta.py` — run after adding any file under `unity/` (Unity needs a `.meta` per file).
-- `bash scripts/release.sh [x.y.z]` — bumps the version in `package.json`, `web/package.json`, `src-tauri/tauri.conf.json`, both `Cargo.toml`s and `Cargo.lock`, commits **everything** (`git add -A`), tags and pushes. `.github/workflows/release.yml` then builds Mac/Linux/Windows on the tag. Run it **only** when Bob says "release it"; keep those version fields in sync if editing by hand.
+- `bash scripts/release.sh [x.y.z]` — bumps the version in `package.json`, `web/package.json`, `src-tauri/tauri.conf.json`, both `Cargo.toml`s and `Cargo.lock`, commits **everything** (`git add -A`), tags and pushes. `.github/workflows/release.yml` then builds Mac/Linux/Windows on the tag. Run it **only** when the maintainer says "release it"; keep those version fields in sync if editing by hand.
 
 ## Architecture
 
