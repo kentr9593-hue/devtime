@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "devtime"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "devtime-server"
-version = "0.2.9"
+version = "0.2.10"
 dependencies = [
  "argon2",
  "axum",

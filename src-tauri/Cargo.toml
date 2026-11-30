@@ -1,6 +1,6 @@
 [package]
 name = "devtime"
-version = "0.2.9"
+version = "0.2.10"
 description = "Logbook — game dev time tracker"
 edition = "2021"
 
