@@ -2,6 +2,7 @@
 import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
 import { getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
 import { getClips, saveClip, subscribeClips } from './clips';
+import { checkGoalHits } from './goals';
 import { currentProjectId, flushOutbox, getState, subscribeStore } from './store';
 import { endForQuit, getTracker, matchRule, setTemplate, subscribeTracker, toggle } from './tracker';
 import { CATEGORIES, catInfo, dur, MIN, type Category } from './util';
@@ -107,6 +108,7 @@ let os = 'linux';
 
 async function checkReminders() {
   if (!loggedInAndReady()) return;
+  void checkGoalHits();
   const s = getSettings();
   const tr = getTracker();
   const now = Date.now();

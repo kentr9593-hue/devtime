@@ -71,6 +71,8 @@ export interface Settings {
   remindTimerOffMinutes: number;
   /** Nudge to take a break after this long tracking without one. */
   breakReminder: boolean;
+  /** Team view: rank people by how much of their own weekly goal they've done. */
+  showLeaderboard: boolean;
   breakMinutes: number;
   /** Instant replay: keep the last `clipSeconds` of the screen in memory; "Clip that" saves them. */
   clips: boolean;
@@ -157,6 +159,7 @@ const defaults: Settings = {
   remindTimerOff: true,
   remindTimerOffMinutes: 5,
   breakReminder: true,
+  showLeaderboard: true,
   breakMinutes: 90,
   clips: false,
   clipSeconds: 60,

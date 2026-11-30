@@ -1,14 +1,17 @@
-import { BookOpen, Flag, Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Target, Users } from 'lucide-react';
+import { BookOpen, Flag, Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Users } from 'lucide-react';
 import { sizeText, useEditorEvents } from '../unity';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { designPages, type DesignPage } from '../platform';
 import { getSettings } from '../settings';
 import { currentProjectId } from '../store';
-import { HISTORY_DAYS, updateMe, useStore } from '../store';
-import { CatIcon, NumField, Panel, Seg } from '../ui';
+import { HISTORY_DAYS, useStore } from '../store';
+import { CatIcon, Panel, Seg } from '../ui';
 import { addDays, catColor, CATEGORIES, DAY, dur, hours, overlapMs, startOfDay, startOfWeek, type Session } from '../util';
 import { useNow } from './TimerView';
 import { forecast, forecastText } from '../forecast';
+import { streaks } from '../insights';
+import { BestsPanel } from './stats/BestsPanel';
+import { GoalsPanel } from './stats/GoalsPanel';
 
 type Range = 'week' | 'last7' | '30' | '90';
 
@@ -41,22 +44,8 @@ export function StatsView() {
     .sort((a, b) => b.ms - a.ms);
   const longest = sessions.filter((s) => s.start >= from && s.start < to).reduce((m, s) => Math.max(m, (s.end ?? now) - s.start), 0);
 
-  // streak: consecutive days with >= 15 min, counting back from today (or yesterday if today is empty so far)
-  const streak = useMemo(() => {
-    let n = 0;
-    let d = today0;
-    const has = (day: number) => sum(sessions, day, addDays(day, 1)) >= 15 * 60_000;
-    if (!has(d)) d = addDays(d, -1);
-    while (has(d) && n < HISTORY_DAYS) {
-      n++;
-      d = addDays(d, -1);
-    }
-    return n;
-  }, [sessions, today0]);
+  const streak = useMemo(() => streaks(sessions, now).current, [sessions, today0]);
 
-  const week0 = startOfWeek(now);
-  const myWeek = sum(st.sessions.filter((s) => s.user_id === meId), week0, addDays(week0, 7));
-  const goal = (st.user?.weekly_goal_min ?? 600) * 60_000;
 
   const branchTotals = (() => {
     const m = new Map<string, number>();
@@ -111,20 +100,8 @@ export function StatsView() {
       </Panel>
 
       <div className="grid">
-        <Panel icon={<Target size={18} />} title="Weekly goal" right={<NumField value={Math.round(goal / 3_600_000)} unit="h / week" min={0} max={168} onChange={(h) => updateMe({ weekly_goal_min: h * 60 })} />}>
-          <div className="row between" style={{ marginBottom: 8 }}>
-            <b style={{ fontSize: 20 }}>
-              {hours(myWeek)}h <span className="dim" style={{ fontSize: 14 }}>of {hours(goal)}h</span>
-            </b>
-            <span className="muted">{goal > 0 ? Math.min(999, Math.round((myWeek / goal) * 100)) : 0}%</span>
-          </div>
-          <div className="hbar" style={{ height: 14 }}>
-            <div style={{ width: `${goal ? Math.min(100, (myWeek / goal) * 100) : 0}%`, background: 'var(--accent)' }} />
-          </div>
-          <p className="desc" style={{ marginTop: 10, marginBottom: 0 }}>
-            {myWeek >= goal ? 'Goal hit for this week.' : `${dur(goal - myWeek)} to go · ${dur((goal - myWeek) / Math.max(1, 7 - Math.floor((now - week0) / DAY)))} a day for the rest of the week.`}
-          </p>
-        </Panel>
+        <GoalsPanel now={now} />
+        <BestsPanel now={now} />
 
         <Panel icon={<CatIcon c="art" size={18} />} title="Code vs art vs the rest">
           {catTotals.length === 0 && <div className="empty">No time in this range.</div>}

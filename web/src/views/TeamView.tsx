@@ -1,6 +1,7 @@
-import { FolderKanban, Plus, Radio, Trash2, UserPlus, Users } from 'lucide-react';
+import { FolderKanban, Medal, Plus, Radio, Trash2, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
-import { setSettings } from '../settings';
+import { leaderboard } from '../insights';
+import { setSettings, useSettings } from '../settings';
 import { currentProjectId, mutate, refresh, useStore } from '../store';
 import { CatChip, Empty, Panel } from '../ui';
 import { addDays, clock, dur, overlapMs, startOfWeek } from '../util';
@@ -12,6 +13,7 @@ export function TeamView() {
   const pid = currentProjectId();
   const project = st.projects.find((p) => p.id === pid);
   const isOwner = project?.owner_id === st.user?.id || st.user?.is_admin;
+  const settings = useSettings();
   const [newMember, setNewMember] = useState('');
   const [newProject, setNewProject] = useState('');
   const [rename, setRename] = useState<string | null>(null);
@@ -43,6 +45,8 @@ export function TeamView() {
           ))}
         </Panel>
 
+        {settings.showLeaderboard && st.members.length >= 2 && <Leaderboard now={now} />}
+
         <Panel icon={<Users size={18} />} title={`People on ${project?.name ?? 'this project'}`}>
           <div className="list">
             {st.members.map((m) => {
@@ -68,7 +72,7 @@ export function TeamView() {
           {isOwner && (
             <>
               <p className="desc" style={{ marginTop: 12 }}>
-                To add someone (like Jacob): have them open Devtime, connect to your server and create an account, then add their username here.
+                To add someone: have them open Devtime, connect to your server and create an account, then add their username here.
               </p>
               <div className="row">
                 <input className="field" style={{ flex: 1 }} placeholder="Their username" value={newMember} onChange={(e) => setNewMember(e.target.value)} />
@@ -143,5 +147,42 @@ export function TeamView() {
         </div>
       </Panel>
     </div>
+  );
+}
+
+/** This week, ranked by how much of their own weekly goal each person has done (never by raw hours). */
+function Leaderboard({ now }: { now: number }) {
+  const st = useStore();
+  const rows = leaderboard(st.members, st.sessions, now);
+  let rank = 0;
+  return (
+    <Panel
+      icon={<Medal size={18} />}
+      title="This week's goals"
+      right={
+        <button className="btn ghost small" onClick={() => setSettings({ showLeaderboard: false })} title="Hide (Settings → Tracking turns it back on)">
+          Hide
+        </button>
+      }
+    >
+      {rows.map((r) => (
+        <div key={r.user_id} style={{ marginBottom: 10 }}>
+          <div className="row between" style={{ fontSize: 13.5, marginBottom: 4 }}>
+            <span>
+              {r.pct === null ? <span className="dim">–</span> : <b>{++rank}.</b>} {r.name} {r.user_id === st.user?.id && <span className="dim">(you)</span>}
+            </span>
+            <span className="muted">{r.pct === null ? 'no goal set' : `${r.pct}% of their goal`}</span>
+          </div>
+          {r.pct !== null && (
+            <div className="hbar" style={{ height: 8 }}>
+              <div style={{ width: `${Math.min(100, r.pct)}%`, background: 'var(--accent)' }} />
+            </div>
+          )}
+        </div>
+      ))}
+      <p className="desc" style={{ marginBottom: 0 }}>
+        Everyone sets their own weekly goal (Stats → Goals), so working the most doesn't win by itself.
+      </p>
+    </Panel>
   );
 }

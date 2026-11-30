@@ -94,6 +94,9 @@ export function Tracking() {
           <NumField value={s.breakMinutes} min={15} max={480} step={5} unit="min" onChange={(breakMinutes) => setSettings({ breakMinutes })} />
           <OnOff value={s.breakReminder} onChange={(breakReminder) => setSettings({ breakReminder })} />
         </Row>
+        <Row k="Team leaderboard" sub="In the Team view: everyone ranked by how much of their own weekly goal they've done this week (only with 2 or more people).">
+          <OnOff value={s.showLeaderboard} onChange={(showLeaderboard) => setSettings({ showLeaderboard })} />
+        </Row>
         {!isDesktop && <p className="desc">Reminders only work in the desktop app.</p>}
         {info && missing.includes('notifications') && (s.remindTimerOff || s.breakReminder) && <InstallHelp id="notifications" info={info} onRecheck={recheck} />}
       </Panel>
