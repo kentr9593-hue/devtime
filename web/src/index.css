@@ -49,6 +49,21 @@
   color-scheme: light;
 }
 
+/* Deep sea: navy and gold */
+:root[data-theme='deepsea'] {
+  --bg-base: #081426;
+  --bg-surface: #10213a;
+  --bg-elevated: #183052;
+  --bg-input: #213d63;
+  --bg-hover: rgba(180, 205, 255, 0.09);
+  --border: rgba(180, 205, 255, 0.3);
+  --border-subtle: rgba(180, 205, 255, 0.16);
+  --text: #e8eef7;
+  --text-muted: rgba(232, 238, 247, 0.76);
+  --text-dim: rgba(232, 238, 247, 0.55);
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
 body {

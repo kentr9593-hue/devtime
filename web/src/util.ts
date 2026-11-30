@@ -20,6 +20,19 @@ export function setCategoryLabels(labels: Partial<Record<Category, string>> | nu
 export function catInfo(c: string) {
   return CATEGORIES.find((x) => x.id === c) ?? CATEGORIES[CATEGORIES.length - 1];
 }
+/** The Deep sea theme's main colors (index.css has the same values). */
+export const DEEPSEA = { bg: '#081426', surface: '#10213a', text: '#e8eef7', accent: '#d4a62a' };
+
+/** WCAG contrast ratio between two "#rrggbb" colors (4.5 or more is readable body text). */
+export function contrast(a: string, b: string): number {
+  const light = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 export function catColor(c: string) {
   const light = document.documentElement.dataset.theme === 'light';
   const i = catInfo(c);

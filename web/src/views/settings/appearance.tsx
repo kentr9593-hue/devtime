@@ -1,3 +1,4 @@
+import { DEEPSEA } from '../../util';
 import { FEATURES } from '../../presets';
 // Settings → Appearance.
 import { Timer } from 'lucide-react';
@@ -31,10 +32,12 @@ export function Appearance() {
       <Row k="Theme">
         <Seg
           value={s.theme}
-          onChange={(theme) => setSettings({ theme })}
+          // Deep sea comes with gold, unless you picked your own accent.
+          onChange={(theme) => setSettings(theme === 'deepsea' && s.accent === ACCENTS[0] ? { theme, accent: DEEPSEA.accent } : { theme })}
           options={[
             { v: 'dark', label: 'Dark' },
             { v: 'light', label: 'Light' },
+            { v: 'deepsea', label: 'Deep sea' },
           ]}
         />
       </Row>

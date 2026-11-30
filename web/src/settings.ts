@@ -55,7 +55,7 @@ export interface Settings {
   timelapse: boolean;
   timelapseSeconds: number;
   minSessionSeconds: number;
-  theme: 'dark' | 'light';
+  theme: 'dark' | 'light' | 'deepsea';
   accent: string;
   uiScale: number;
   projectId: string | null;
@@ -129,7 +129,7 @@ export const DEFAULT_RULES: FocusRule[] = [
   { match: 'Obsidian', category: 'planning' },
 ];
 
-export const ACCENTS = ['#19c233', '#338ced', '#e76624', '#e24d8b', '#9887ef', '#d28e05'];
+export const ACCENTS = ['#19c233', '#338ced', '#e76624', '#e24d8b', '#9887ef', '#d28e05', '#d4a62a'];
 
 const KEY = 'devtime.settings';
 const defaults: Settings = {
