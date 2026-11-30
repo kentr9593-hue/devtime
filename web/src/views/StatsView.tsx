@@ -1,4 +1,5 @@
-import { CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Target, Users } from 'lucide-react';
+import { Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Target, Users } from 'lucide-react';
+import { sizeText, useEditorEvents } from '../unity';
 import { Fragment, useMemo, useState } from 'react';
 import { HISTORY_DAYS, updateMe, useStore } from '../store';
 import { CatIcon, NumField, Panel, Seg } from '../ui';
@@ -179,6 +180,8 @@ export function StatsView() {
         <Panel icon={<Clock3 size={18} />} title="Best hours">
           <BestHours sessions={sessions} now={now} />
         </Panel>
+
+        <UnityPanel from={from} to={to} people={people} tracked={sessions.reduce((a, x) => a + overlapMs(x, from, to, now), 0)} />
 
         {st.members.length > 1 && (
           <Panel icon={<Users size={18} />} title="Team">
@@ -467,4 +470,102 @@ function roundedTop(x: number, y: number, w: number, h: number, r: number) {
   if (h <= 0) return '';
   r = Math.min(r, w / 2, h);
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+}
+
+/** Unity editor numbers (from the Devtime Unity package): time spent waiting, play testing, builds, errors. */
+function UnityPanel({ from, to, people, tracked }: { from: number; to: number; people: (string | undefined)[] | null; tracked: number }) {
+  // Builds use 90 days so the size history has something to compare against.
+  const since = useMemo(() => Math.min(from, addDays(startOfDay(Date.now()), -90)), [from]);
+  const all = useEditorEvents(since);
+  const mine = all.filter((e) => !people || people.includes(e.user_id));
+  const inRange = mine.filter((e) => e.at >= from && e.at < to);
+  if (!mine.length) return null;
+  const waits = { compile: 0, reload: 0, enterplay: 0, import: 0 } as Record<string, number>;
+  let play = 0;
+  let plays = 0;
+  let errors = 0;
+  let warnings = 0;
+  for (const e of inRange) {
+    if (e.kind === 'wait') waits[e.data.what] = (waits[e.data.what] ?? 0) + e.ms;
+    else if (e.kind === 'play') {
+      play += e.ms;
+      plays++;
+    } else if (e.kind === 'errors') {
+      errors += e.ms;
+      warnings += Number(e.data.warnings) || 0;
+    }
+  }
+  const waited = Object.values(waits).reduce((a, x) => a + x, 0);
+  const labels: Record<string, string> = { compile: 'Compiling scripts', reload: 'Domain reload', enterplay: 'Entering play mode', import: 'Importing assets' };
+  const builds = mine.filter((e) => e.kind === 'build').sort((a, b) => b.at - a.at);
+  const okBuilds = builds.filter((b) => b.data.result === 'Succeeded' && b.data.bytes > 0);
+  const maxSize = Math.max(1, ...okBuilds.slice(0, 10).map((b) => b.data.bytes));
+  /** Size change since the previous successful build for the same platform. */
+  const change = (b: (typeof builds)[number]) => {
+    const prev = okBuilds.find((o) => o.at < b.at && o.data.platform === b.data.platform);
+    if (!prev || !b.data.bytes) return '';
+    const d = b.data.bytes - prev.data.bytes;
+    if (Math.abs(d) < 1024 * 100) return ' · same size';
+    return ` · ${d > 0 ? '+' : '−'}${sizeText(Math.abs(d))}`;
+  };
+  return (
+    <Panel icon={<Boxes size={18} />} title="Unity">
+      <div className="stack">
+        <div>
+          <p style={{ margin: '0 0 8px' }}>
+            Waiting on Unity: <b>{dur(waited)}</b>
+            {tracked > 0 && waited > 0 ? <span className="dim"> ({waited / tracked < 0.01 ? 'under 1%' : `${Math.round((waited / tracked) * 100)}%`} of tracked time)</span> : null}
+          </p>
+          {Object.entries(waits)
+            .filter(([, ms]) => ms > 0)
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, ms]) => (
+              <div key={k} className="estrow">
+                <div className="row between small">
+                  <span>{labels[k] ?? k}</span>
+                  <span>{dur(ms)}</span>
+                </div>
+                <div className="hbar" style={{ height: 6 }}>
+                  <div style={{ width: `${(ms / waited) * 100}%`, background: 'var(--accent)' }} />
+                </div>
+              </div>
+            ))}
+          {waits.reload > waits.compile && waits.reload > 60_000 && (
+            <p className="dim small" style={{ marginTop: 6 }}>
+              Domain reloads take the most time. In Unity: Edit → Project Settings → Editor → Enter Play Mode Settings → “Do not reload Domain or Scene” makes entering play mode much faster (static fields then keep their values between runs).
+            </p>
+          )}
+        </div>
+        <div className="row small" style={{ gap: 18 }}>
+          <span>
+            Play testing: <b>{dur(play)}</b> <span className="dim">({plays} runs)</span>
+          </span>
+          <span>
+            Console: <b style={{ color: errors ? 'var(--danger)' : undefined }}>{errors} errors</b>, {warnings} warnings
+          </span>
+        </div>
+        {builds.length > 0 && (
+          <div>
+            <h4 style={{ margin: '4px 0 6px' }}>Builds</h4>
+            {builds.slice(0, 10).map((b) => (
+              <div key={b.id} className="estrow">
+                <div className="row between small">
+                  <span>
+                    {new Date(b.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · {b.data.platform}
+                    {b.data.result !== 'Succeeded' ? <span className="err"> · {String(b.data.result).toLowerCase()}</span> : null}
+                    <span className="dim"> · {b.user}</span>
+                  </span>
+                  <span>
+                    {b.data.bytes ? sizeText(b.data.bytes) : '—'}
+                    <span className="dim">{change(b)} · {dur(b.ms)}</span>
+                  </span>
+                </div>
+                {b.data.bytes > 0 && <div className="buildbar" style={{ width: `${(b.data.bytes / maxSize) * 100}%` }} />}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
 }

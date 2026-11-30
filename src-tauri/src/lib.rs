@@ -1,8 +1,10 @@
+mod clips;
 mod focus;
 mod idle;
 mod scan;
 mod timelapse;
 mod uninstall;
+mod unity;
 
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -13,7 +15,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent, Wry};
 use tauri_plugin_autostart::ManagerExt as _;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
 // ---------- HTTP bridge (avoids CORS / mixed-content limits of the webview) ----------
@@ -207,6 +209,9 @@ struct TrayState {
     idle_minutes: u32,
     #[serde(default)]
     auto_category: bool,
+    /// Seconds kept by the instant-replay buffer while it's running (0 = off).
+    #[serde(default)]
+    clip_seconds: u32,
 }
 
 static STATUS_ITEM: Mutex<Option<MenuItem<Wry>>> = Mutex::new(None);
@@ -256,6 +261,9 @@ fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Result<Menu<Wry
             auto.append(&CheckMenuItem::with_id(app, "idle:custom", format!("Pause after {} min idle (custom)", st.idle_minutes), false, true, None::<&str>)?)?;
         }
         menu.append(&auto)?;
+        if st.clip_seconds > 0 {
+            menu.append(&MenuItem::with_id(app, "clip", format!("Clip that (last {}s)", st.clip_seconds), true, None::<&str>)?)?;
+        }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "show", "Open Devtime", true, None::<&str>)?)?;
@@ -319,15 +327,37 @@ fn take_startup_toggle() -> bool {
 }
 
 // ---------- hotkey, autostart, notifications ----------
+static CLIP_KEY: Mutex<Option<Shortcut>> = Mutex::new(None);
+
+/// Registers the start/stop hotkey and the "Clip that" hotkey (either may be empty = off).
+/// Errors name which one the system refused.
 #[tauri::command]
-fn set_hotkey(app: AppHandle, accel: String) -> Result<(), String> {
+fn set_hotkeys(app: AppHandle, toggle: String, clip: String) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    let accel = accel.trim();
-    if accel.is_empty() {
-        return Ok(());
+    *CLIP_KEY.lock().unwrap() = None;
+    let mut errs = Vec::new();
+    let toggle = toggle.trim();
+    if !toggle.is_empty() {
+        if let Err(e) = gs.register(toggle) {
+            errs.push(format!("start/stop key: {e}"));
+        }
     }
-    gs.register(accel).map_err(|e| e.to_string())
+    let clip = clip.trim();
+    if !clip.is_empty() {
+        match clip.parse::<Shortcut>() {
+            Ok(sc) => match gs.register(sc) {
+                Ok(()) => *CLIP_KEY.lock().unwrap() = Some(sc),
+                Err(e) => errs.push(format!("clip key: {e}")),
+            },
+            Err(e) => errs.push(format!("clip key: {e}")),
+        }
+    }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs.join("; "))
+    }
 }
 
 #[tauri::command]
@@ -691,6 +721,109 @@ fn timelapse_open(app: AppHandle, file: Option<String>) -> Result<(), String> {
     std::process::Command::new(opener).arg(&target).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+// ---------- instant replay clips ----------
+fn clips_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    data_dir(app).map(|d| d.join("clips")).ok_or_else(|| "no app data folder".into())
+}
+
+#[tauri::command]
+fn clip_status(app: AppHandle) -> Result<clips::Status, String> {
+    Ok(clips::status(&clips_root(&app)?))
+}
+
+#[tauri::command]
+async fn clip_start(app: AppHandle, seconds: u64, portal: bool, audio: bool) -> Result<(), String> {
+    let root = clips_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || clips::start(&root, seconds, portal, audio)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn clip_stop() {
+    let _ = tauri::async_runtime::spawn_blocking(clips::stop).await;
+}
+
+#[tauri::command]
+async fn clip_save(app: AppHandle, name: String) -> Result<String, String> {
+    let root = clips_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || clips::save(&root, &name)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn clip_list(app: AppHandle) -> Result<Vec<clips::Clip>, String> {
+    Ok(clips::list(&clips_root(&app)?))
+}
+
+#[tauri::command]
+async fn clip_export(app: AppHandle, file: String, start: f64, end: f64, vertical: bool, gif: bool) -> Result<String, String> {
+    let root = clips_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || clips::export(&root, &file, start, end, vertical, gif)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn clip_delete(app: AppHandle, file: String) -> Result<(), String> {
+    clips::delete(&clips_root(&app)?, &file)
+}
+
+#[tauri::command]
+async fn clip_duration(app: AppHandle, file: String) -> Result<Option<f64>, String> {
+    let root = clips_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || clips::duration(&root, &file)).await.map_err(|e| e.to_string())
+}
+
+/// Open the clips folder, or one clip, with the system's default app.
+#[tauri::command]
+fn clip_open(app: AppHandle, file: Option<String>) -> Result<(), String> {
+    let root = clips_root(&app)?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let target = match file {
+        Some(f) if !f.contains(['/', '\\']) && !f.starts_with('.') && (f.ends_with(".mp4") || f.ends_with(".gif")) => root.join(f),
+        _ => root,
+    };
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener).arg(&target).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Post a clip to the project's Discord channel. It goes through the Devtime server, which holds the
+/// webhook link, so teammates can post clips without seeing it.
+#[tauri::command]
+async fn clip_post(app: AppHandle, server: String, token: String, project: String, file: String, message: String) -> Result<(), String> {
+    let root = clips_root(&app)?;
+    let bytes = clips::read(&root, &file)?;
+    if bytes.len() > 10 * 1024 * 1024 {
+        return Err("the clip is over Discord's 10 MB limit; trim it or export a GIF first".into());
+    }
+    let url = format!("{}/api/projects/{}/discord/file", server.trim_end_matches('/'), project);
+    let res = HTTP
+        .post(url)
+        .bearer_auth(token)
+        .query(&[("name", file.as_str()), ("message", message.as_str())])
+        .header("Content-Type", "application/octet-stream")
+        .body(bytes)
+        .timeout(Duration::from_secs(180))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if res.status().is_success() {
+        return Ok(());
+    }
+    let status = res.status();
+    let body = res.text().await.unwrap_or_default();
+    let msg = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from));
+    Err(msg.unwrap_or_else(|| format!("the server answered {status}")))
+}
+
+// ---------- unity ----------
+#[tauri::command]
+fn unity_status() -> unity::Status {
+    unity::status()
+}
+
 // ---------- updates ----------
 const GITHUB_REPO: &str = "kentr9593-hue/devtime";
 
@@ -835,7 +968,7 @@ pub fn check_idle() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
-    let start_hidden = args.iter().any(|a| a == "--hidden" || a == "--toggle");
+    let start_hidden = args.iter().any(|a| a == "--hidden" || a == "--toggle" || a == "--clip");
     if args.iter().any(|a| a == "--toggle") {
         STARTUP_TOGGLE.store(true, Ordering::SeqCst);
     }
@@ -847,6 +980,8 @@ pub fn run() {
                 if let Err(e) = app.emit("tray-action", "toggle".to_string()) {
                     eprintln!("devtime: couldn't pass --toggle to the window: {e}");
                 }
+            } else if argv.iter().any(|a| a == "--clip") {
+                let _ = app.emit("tray-action", "clip".to_string());
             } else if !argv.iter().any(|a| a == "--hidden") {
                 show(app);
             }
@@ -855,9 +990,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        let _ = app.emit("tray-action", "toggle".to_string());
+                        let is_clip = CLIP_KEY.lock().unwrap().as_ref() == Some(shortcut);
+                        let _ = app.emit("tray-action", if is_clip { "clip" } else { "toggle" }.to_string());
                     }
                 })
                 .build(),
@@ -894,7 +1030,18 @@ pub fn run() {
             backups_open_folder,
             quit_app,
             take_startup_toggle,
-            set_hotkey,
+            set_hotkeys,
+            clip_status,
+            clip_start,
+            clip_stop,
+            clip_save,
+            clip_list,
+            clip_export,
+            clip_delete,
+            clip_duration,
+            clip_open,
+            clip_post,
+            unity_status,
             autostart_get,
             autostart_set,
             uninstall_preview,
@@ -912,6 +1059,9 @@ pub fn run() {
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, e| on_menu(app, e.id.as_ref()))
                 .build(app)?;
+            if let Some(dir) = data_dir(app.handle()) {
+                tauri::async_runtime::spawn(unity::run(app.handle().clone(), dir));
+            }
             if !start_hidden {
                 show(app.handle());
             }
@@ -931,6 +1081,10 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { .. } = event {
             show(app);
+        }
+        if let tauri::RunEvent::Exit = event {
+            clips::stop();
+            unity::cleanup();
         }
         let _ = (app, event);
     });

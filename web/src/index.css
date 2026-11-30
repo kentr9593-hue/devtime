@@ -326,6 +326,15 @@ code.kbd { font-family: var(--mono); background: var(--bg-elevated); padding: 1p
 .tasknum { color: var(--text-dim); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
 textarea.weekly { width: 100%; min-height: 360px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; resize: vertical; white-space: pre-wrap; }
 .tl-rec { color: var(--danger); font-weight: 600; font-size: 12px; }
+.unity-play { color: var(--accent); font-weight: 600; font-size: 12px; }
+.clip-pill { background: transparent; border: 1px solid var(--danger); color: var(--danger); border-radius: 999px; padding: 1px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.clip-pill:hover:not(:disabled) { background: var(--danger); color: #fff; }
+.clip-pill:disabled { opacity: 0.6; cursor: default; }
+.clip-card { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.clip-card > .grow { flex: 1 1 100%; min-width: 0; }
+.clip-card .trim { display: flex; gap: 6px; align-items: center; }
+.clip-card .trim input { width: 64px; }
+.buildbar { height: 6px; background: var(--accent); border-radius: 3px; min-width: 2px; }
 /* Milestones (Tasks page) */
 .milestones { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .ms-card { background: var(--bg-surface); border: 2px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px 10px; min-width: 200px; flex: 0 1 260px; cursor: pointer; }

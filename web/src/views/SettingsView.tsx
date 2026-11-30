@@ -1,4 +1,4 @@
-import { AppWindow, Bug, ExternalLink, FolderGit2, GitBranch, MessageSquare, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
+import { AppWindow, Boxes, Bug, ExternalLink, Film, FolderGit2, GitBranch, MessageSquare, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
 import { autostartGet, autostartSet, backupNow, boardFind, backupRestore, backupsList, backupsOpenFolder, folderInfo, hostStart, hostStatus, isDesktop, openUrl, platformInfo, timelapseDays, timelapseDelete, timelapseMakeVideo, timelapseOpen, timelapseStatus, uninstallApp, uninstallPreview, type BackupInfo, type FolderInfo, type HostStatus, type PlatformInfo, type TimelapseDay, type TimelapseStatus, type UninstallPreview } from '../platform';
@@ -9,8 +9,10 @@ import { syncBoard, useBoardSync } from '../board';
 import { syncTodos, useTodoSync } from '../todos';
 import { scanArt, useStaleExports } from '../art';
 import { useTimelapse } from '../timelapse';
+import { refreshStatus as refreshClips, useClips } from '../clips';
+import { UNITY_PACKAGE_URL, useUnityStatus } from '../unity';
 import { checkNow, installUpdate, useUpdates } from '../updates';
-import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
+import { ACCENTS, DEFAULT_CLIP_HOTKEY, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
 import { currentProjectId, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
 import { endForQuit, matchProject, projectWords, useTracker } from '../tracker';
 import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../ui';
@@ -18,10 +20,13 @@ import { CatSelect, CopyCommand, NumField, OnOff, Panel, Seg } from '../ui';
 /** Downloads the newest Windows installer and runs it (also used to update). */
 const WINDOWS_INSTALL = 'irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\\Devtime-setup.exe"; Start-Process "$env:TEMP\\Devtime-setup.exe"';
 
+/** Adds the "Clip that" key (Super + Alt + C) to the Hyprland config (only once), then reloads it. */
+const HYPRLAND_CLIP = "grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, C, exec, devtime --clip\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
+
 /** Adds the start/stop key and start-at-login lines to the Hyprland config (only once), then reloads it. */
 const HYPRLAND_SETUP = "grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\\nbind = SUPER ALT, T, exec, devtime --toggle\\nexec-once = devtime --hidden\\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload";
 
-type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'github' | 'discord' | 'server' | 'appearance' | 'bugs' | 'about';
+type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'unity' | 'clips' | 'github' | 'discord' | 'server' | 'appearance' | 'bugs' | 'about';
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
@@ -29,6 +34,8 @@ export function SettingsView() {
     { id: 'tracking', label: 'Tracking', icon: Timer },
     { id: 'apps', label: 'Focus apps', icon: AppWindow },
     { id: 'projects', label: 'Projects', icon: FolderGit2 },
+    { id: 'unity', label: 'Unity', icon: Boxes },
+    { id: 'clips', label: 'Clips', icon: Film },
     { id: 'github', label: 'GitHub & notes', icon: GitBranch },
     { id: 'discord', label: 'Discord', icon: MessageSquare },
     { id: 'account', label: 'Account', icon: User },
@@ -52,6 +59,8 @@ export function SettingsView() {
           {page === 'tracking' && <Tracking />}
           {page === 'apps' && <Apps />}
           {page === 'projects' && <ProjectFolders />}
+          {page === 'unity' && <UnityPage />}
+          {page === 'clips' && <ClipsPage />}
           {page === 'github' && <GithubNotes />}
           {page === 'discord' && <DiscordSettings />}
           {page === 'bugs' && <BugReportsPage />}
@@ -1021,7 +1030,7 @@ function Uninstall({ os }: { os: string }) {
           <p className="desc">These will be deleted:</p>
           <div className="copycmd" style={{ display: 'block' }}>
             <code style={{ display: 'block', paddingTop: 0 }}>
-              {[...preview.paths, ...(preview.hyprland_lines ? ['Devtime’s 2 lines in ~/.config/hypr/hyprland.conf'] : []), ...(os === 'windows' ? ['The Devtime program (via the Windows uninstaller)'] : [])].join('\n') || '—'}
+              {[...preview.paths, ...(preview.hyprland_lines ? ['Devtime’s lines in ~/.config/hypr/hyprland.conf'] : []), ...(os === 'windows' ? ['The Devtime program (via the Windows uninstaller)'] : [])].join('\n') || '—'}
             </code>
           </div>
           {preview.code_folder && (
@@ -1173,6 +1182,182 @@ function GithubNotes() {
         </Panel>
       )}
       {(msg || err) && <p className={err ? 'err' : 'desc'}>{err || msg}</p>}
+    </>
+  );
+}
+
+// ---------- Clips ----------
+function ClipsPage() {
+  const s = useSettings();
+  const [info, recheck] = usePlatformInfo();
+  const clips = useClips();
+  const [key, setKey] = useState(s.clipHotkey);
+  const [, force] = useState(0);
+  useEffect(() => void refreshClips(), [s.clips]);
+  if (!isDesktop) return <Panel title="Clips"><p className="dim">Clips record this computer’s screen, so they’re only in the Devtime app.</p></Panel>;
+  if (!info) return null;
+  const st = clips.status;
+  const wayland = !!info.wayland;
+  const linux = info.os === 'linux';
+  const gsr = st?.tool === 'gpu-screen-recorder';
+  const saveKey = (k: string) => {
+    setSettings({ clipHotkey: k.trim() });
+    setTimeout(() => force((n) => n + 1), 400);
+  };
+  return (
+    <>
+      <Panel title="Instant replay" right={<OnOff value={s.clips} onChange={(clips) => setSettings({ clips })} />}>
+        <p className="desc">
+          Like the replay button on a console: while it’s on, Devtime keeps the last {s.clipSeconds} seconds of your screen in memory. When something cool or broken happens, press the clip key and those
+          seconds are saved as a video. Nothing is saved until you clip, and old footage is thrown away as new footage comes in. Saved clips are in <b>History → Clips</b>, where you can trim them, make a
+          vertical (9:16) version for TikTok/Shorts or a GIF, post them to Discord, or turn one into a bug task.
+        </p>
+        {st?.missing && <InstallHelp id={st.missing} info={info} onRecheck={() => { recheck(); void refreshClips(); }} />}
+        {st?.missing === 'gpu-screen-recorder' && <p className="desc">On Wayland (Hyprland), clips need GPU Screen Recorder. Without it, only X11 desktops can record.</p>}
+        {s.clips && st?.running && <p className="ok">Recording the last {st.seconds} seconds with {st.tool}.</p>}
+        {s.clips && st && !st.running && !st.missing && <p className="err">Not recording{st.error ? `: ${st.error}` : clips.error ? `: ${clips.error}` : '.'}</p>}
+        <Row k="Keep the last" sub="Longer uses more memory: about 20–40 MB per minute.">
+          <Seg
+            value={String(s.clipSeconds)}
+            onChange={(v) => setSettings({ clipSeconds: Number(v) })}
+            options={[30, 60, 90, 120].map((n) => ({ v: String(n), label: `${n}s` }))}
+          />
+        </Row>
+        <Row
+          k="Clip key"
+          sub={
+            wayland
+              ? info.hyprland
+                ? 'Wayland doesn’t let apps grab keys. The command below sets Super + Alt + C up in Hyprland instead.'
+                : 'Wayland doesn’t let apps grab keys. In your desktop’s keyboard shortcut settings, add a shortcut that runs the command below.'
+              : `Works from any app, even in fullscreen games. Right now: ${s.clipHotkey ? hotkeyLabel(s.clipHotkey, info.os) : 'off'}. The tray menu also has Clip that.`
+          }
+        >
+          {!wayland && (
+            <>
+              <input className="field" style={{ width: 210 }} value={key} placeholder={DEFAULT_CLIP_HOTKEY} onChange={(e) => setKey(e.target.value)} />
+              <button className="btn" disabled={key.trim() === s.clipHotkey} onClick={() => saveKey(key)}>
+                Save
+              </button>
+            </>
+          )}
+        </Row>
+        {!wayland && s.clips && !hotkeyStatus.ok && hotkeyStatus.message && <p className="err">Couldn't set a hotkey: {hotkeyStatus.message}</p>}
+        {wayland && !info.hyprland && <CopyCommand text="devtime --clip" />}
+        {info.hyprland && (
+          <>
+            <p className="desc">Hyprland setup: copy this, paste it into Terminal and press Enter. It adds one line to your Hyprland config (only if it isn’t there yet) and reloads it. After that, Super + Alt + C saves a clip.</p>
+            <CopyCommand text={HYPRLAND_CLIP} />
+          </>
+        )}
+        {linux && gsr && (
+          <>
+            <Row
+              k="Ask which screen to record"
+              sub="Off: records your whole screen directly (on Wayland it may ask for your password once to allow that). On: your desktop’s screen-share window asks which screen or window to record each time the replay starts."
+            >
+              <OnOff value={s.clipPortal} onChange={(clipPortal) => setSettings({ clipPortal })} />
+            </Row>
+            <Row k="Computer sound" sub="Include game and music audio from your speakers or headphones (not your microphone).">
+              <OnOff value={s.clipAudio} onChange={(clipAudio) => setSettings({ clipAudio })} />
+            </Row>
+          </>
+        )}
+        {info.os === 'macos' && s.clips && <p className="desc">Mac: the first recording asks for <b>Screen Recording</b> permission for Devtime (System Settings → Privacy &amp; Security). Allow it, then turn Clips off and on again.</p>}
+        {(info.os === 'windows' || info.os === 'macos' || (linux && !gsr && !st?.missing)) && (
+          <p className="desc">This uses FFmpeg to record the main screen without sound. It runs on the processor (CPU), so on slower computers you may notice it in games; turn Clips off when you don’t need it.</p>
+        )}
+        {st && <p className="dim small">Clips are saved in {st.dir}</p>}
+      </Panel>
+    </>
+  );
+}
+
+// ---------- Unity ----------
+function UnityPage() {
+  const s = useSettings();
+  const st = useStore();
+  const bridge = useUnityStatus();
+  const project = st.projects.find((p) => p.id === currentProjectId());
+  const isOwner = !!project && !!st.user && (project.owner_id === st.user.id || st.user.is_admin);
+  if (!isDesktop) return <Panel title="Unity"><p className="dim">The Unity package talks to the Devtime app on the same computer, so set it up there.</p></Panel>;
+  const connected = !!bridge && bridge.last_seen !== null && bridge.last_seen < 90;
+  const ed = bridge?.editor ?? null;
+  return (
+    <>
+      <Panel title="Unity editor">
+        <p className="desc">
+          A small Unity package that tells Devtime what the editor is doing: play mode (counted as Testing), how long you wait for scripts to compile, domain reloads and entering play mode, every build
+          (platform, size, how long it took), console errors, and which scene and assets you worked on. It only talks to Devtime on this computer and doesn’t change your project or game builds.
+        </p>
+        {connected ? (
+          <p className="ok">
+            Connected{ed?.project ? ` to ${ed.project}` : ''}
+            {ed?.unity ? ` (Unity ${ed.unity})` : ''}.
+          </p>
+        ) : (
+          <p className="dim">{bridge?.listening ? 'Not connected. Open your project in Unity after installing the package below.' : 'Starting…'}</p>
+        )}
+        <details className="howto" open={!connected}>
+          <summary>Install the package (1 minute, once per Unity project)</summary>
+          <ol>
+            <li>
+              Open your project in Unity and go to <b>Window</b> → <b>Package Manager</b>.
+            </li>
+            <li>
+              Click the <b>+</b> button (top left) → <b>Add package from git URL…</b>
+            </li>
+            <li>Paste this link and click <b>Add</b>:</li>
+          </ol>
+          <CopyCommand text={UNITY_PACKAGE_URL} />
+          <ol start={4}>
+            <li>Wait for Unity to finish importing. This page then says Connected. Unity needs Git installed for git URLs (it is if you use GitHub Desktop or the git command).</li>
+            <li>
+              Optional: <b>Edit</b> → <b>Preferences</b> → <b>Devtime</b> shows the connection and lets you pause it.
+            </li>
+          </ol>
+          <p className="dim small">To update the package later: Package Manager → Devtime Bridge → Update (or remove and add it again).</p>
+        </details>
+        <Row k="Play mode counts as Testing" sub="While the game is running in the editor, the timer switches to Testing, and back when you stop.">
+          <OnOff value={s.unityPlayTesting} onChange={(unityPlayTesting) => setSettings({ unityPlayTesting })} />
+        </Row>
+        <Row k="Note scenes and assets" sub="Adds the open scene and the assets you save to the session’s “worked on” list.">
+          <OnOff value={s.unityWorkedOn} onChange={(unityWorkedOn) => setSettings({ unityWorkedOn })} />
+        </Row>
+        <Row k="Notify when a build finishes" sub="A notification with the size and how long it took, so you can do something else while it builds.">
+          <OnOff value={s.unityBuildNotify} onChange={(unityBuildNotify) => setSettings({ unityBuildNotify })} />
+        </Row>
+        {project?.discord_set && isOwner && (
+          <Row k="Post builds to Discord" sub="“📦 Bob built Asteroid Miner for Windows: 142 MB in 3m”">
+            <OnOff value={project.discord_builds ?? true} onChange={(v) => void mutate('PATCH', `/api/projects/${project.id}`, { discord_builds: v })} />
+          </Row>
+        )}
+        <p className="dim small">Wait times, play testing, builds and errors are in Stats → Unity. Builds also show up in History.</p>
+      </Panel>
+      <Panel title="Bug reports from playtesters">
+        <p className="desc">
+          The same package includes <b>Devtime Bug Reporter</b>, a component you add to your game. When a playtester presses <b>F8</b>, a small window opens; they type what went wrong and click Send. The
+          report goes to a Discord channel with a screenshot, the scene, the game version, platform, FPS and the last console messages. Playtesters don’t need Devtime, an account, or anything else.
+        </p>
+        <details className="howto">
+          <summary>Set it up</summary>
+          <ol>
+            <li>
+              In Discord, make a channel for reports (e.g. #bug-reports). Right-click it → <b>Edit Channel</b> → <b>Integrations</b> → <b>Webhooks</b> → <b>New Webhook</b> → <b>Copy Webhook URL</b>.
+            </li>
+            <li>Install the Devtime package in your Unity project (steps above).</li>
+            <li>
+              In your first scene, make an empty GameObject (right-click in the Hierarchy → <b>Create Empty</b>), name it “Bug Reporter”, then <b>Add Component</b> → <b>Devtime Bug Reporter</b>.
+            </li>
+            <li>Paste the webhook link into its <b>Webhook Url</b> field. Optionally change the key (F8), turn off screenshots, or pause the game while the window is open.</li>
+            <li>Build your game and send it to playtesters. It keeps working when scenes change.</li>
+          </ol>
+          <p className="desc">
+            Heads up: the webhook link is inside the game files, so someone who digs through them could post to that channel. Use a channel that’s only for reports, and if it ever gets spammed, delete the
+            webhook in Discord and make a new one. Turn on <b>Only In Development Builds</b> on the component if you don’t want it in public releases.
+          </p>
+        </details>
+      </Panel>
     </>
   );
 }

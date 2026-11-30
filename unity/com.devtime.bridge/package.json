@@ -1,0 +1,12 @@
+{
+  "name": "com.devtime.bridge",
+  "version": "0.1.0",
+  "displayName": "Devtime Bridge",
+  "description": "Connects the Unity Editor to Devtime (the game-dev time tracker): play mode counts as Testing, compile/reload/enter-play wait times, builds (platform, size, duration), console error counts, and the scenes and assets you worked on. Also includes Devtime Bug Reporter, an in-game F8 bug report window for playtesters that posts to a Discord channel.",
+  "unity": "2021.3",
+  "author": { "name": "Devtime", "url": "https://github.com/kentr9593-hue/devtime" },
+  "documentationUrl": "https://github.com/kentr9593-hue/devtime#13-unity",
+  "changelogUrl": "https://github.com/kentr9593-hue/devtime/blob/main/unity/com.devtime.bridge/CHANGELOG.md",
+  "license": "MIT",
+  "keywords": ["devtime", "time tracking", "devlog", "bug report", "playtest"]
+}

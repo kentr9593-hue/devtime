@@ -22,8 +22,10 @@ Everything stays on your own computers. One computer is the **host** and keeps t
 10. [Auto notes from GitHub](#10-auto-notes-from-github)
 11. [Hyprland setup](#11-hyprland-setup)
 12. [Moving the host to another computer](#12-moving-the-host-to-another-computer)
-13. [Troubleshooting](#13-troubleshooting)
-14. [For developers](#14-for-developers)
+13. [Unity](#13-unity): the Unity package, and bug reports from playtesters
+14. [Instant replay clips](#14-instant-replay-clips)
+15. [Troubleshooting](#15-troubleshooting)
+16. [For developers](#16-for-developers)
 
 ---
 
@@ -350,6 +352,8 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 - **Time per branch and per commit:** sessions remember the git branch you were on (Stats → **By branch**), and commit lists in the devlog show how long each commit took, like `• Add laser VFX #6 (35m)`.
 - **Art export reminders:** Settings → Projects lists `.aseprite` / `.psd` / `.kra` / `.blend` files that changed after their newest exported `.png` / `.gif` / `.fbx` (matched by name, e.g. `ship_idle.aseprite` → `ship_idle_sheet.png`). While you track Art, you get a notification when a file you just edited needs re-exporting.
 - **Report a bug** (🐞 button at the top of the window): describe what went wrong. Devtime attaches the app version, your system, which features are on, and recent errors (never passwords, tokens or keys) and sends it to the host. The host's admin sees everyone's reports in **Settings → Bug reports**, where **Copy for Claude** copies a report ready to paste into a chat to get it fixed. If the project has Discord set up, a 🐞 message is posted there too.
+- **Unity:** a Unity package makes play mode count as Testing and records compile/reload waits, builds, console errors, and the scenes and assets you worked on. It also includes an in-game bug report window for playtesters. See [Unity](#13-unity).
+- **Instant replay clips:** keep the last 30–120 seconds of your screen and save them with a key press, then trim, make a vertical or GIF version, or post to Discord. See [Instant replay clips](#14-instant-replay-clips).
 - **Backups (host only):** the host saves a copy of everyone's data once a day and keeps the last 7. They're in a `backups` folder next to `devtime.db`. **Settings → Server → Backups** has **Back up now**, **Open folder**, and **Restore** for each copy. Before restoring, Devtime saves a copy of the current data, so you can undo a restore by restoring that copy. Everyone's Devtime picks up the restored data within a few seconds.
 
 ---
@@ -510,7 +514,83 @@ New-Item -ItemType Directory -Force "$env:APPDATA\dev.robertkent.devtime" | Out-
 
 ---
 
-## 13. Troubleshooting
+## 13. Unity
+
+### The Devtime package (for you and your team)
+
+A small Unity package that tells Devtime what the editor is doing:
+- **Play mode counts as Testing.** While the game runs in the editor, the timer switches to Testing, and back when you stop. The bottom bar shows **▶ Play mode**.
+- **Waiting on Unity:** how long compiling scripts, domain reloads and entering play mode take (Stats → **Unity**). If domain reloads take the most time, Stats tells you about Unity's "Enter Play Mode Settings", which make entering play mode much faster.
+- **Builds:** platform, result, size and how long each build took. Builds show up in the Devlog, Stats shows the size history (`142.0 MB · +7.5 MB`), you get a notification when a build finishes, and the project's Discord channel gets "📦 Bob built Asteroid Miner for Windows: 142 MB in 3m" (Settings → Unity → **Post builds to Discord**).
+- **Console errors and warnings** per day, and **the scene and assets** you worked on go into the session's "worked on" list.
+
+It only talks to the Devtime app on the same computer (`127.0.0.1`, using a random key Devtime saves in its app data folder) and doesn't change your project or your game builds.
+
+**Install it (once per Unity project):**
+1. Open your project in Unity and go to **Window → Package Manager**.
+2. Click **+** (top left) → **Add package from git URL…**
+3. Paste this link and click **Add**:
+
+```
+https://github.com/kentr9593-hue/devtime.git?path=/unity/com.devtime.bridge
+```
+
+4. Wait for Unity to finish importing. In Devtime, **Settings → Unity** now says **Connected**. (Unity needs Git installed for git links; it is if you use the `git` command or GitHub Desktop.)
+
+**Edit → Preferences → Devtime** in Unity shows the connection and lets you pause it. To update the package later: Package Manager → **Devtime Bridge** → **Update**.
+
+### Bug reports from playtesters
+
+The package also includes **Devtime Bug Reporter**, a component you put **in your game**. Playtesters don't need Devtime or an account. When a playtester presses **F8**, a small window opens over the game. They type what went wrong (and their name if they want) and click **Send**. The report goes to a Discord channel with:
+- a screenshot of the game from right before the window opened
+- the scene, the game version, platform, graphics card, resolution and FPS
+- the last 50 console messages as `log.txt` (errors with their stack traces)
+
+**Set it up:**
+1. In Discord, make a channel for reports (for example #bug-reports). Right-click it → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**.
+2. Install the Devtime package in your Unity project (steps above).
+3. In your first scene, right-click in the Hierarchy → **Create Empty**, name it "Bug Reporter", then **Add Component** → **Devtime Bug Reporter**.
+4. Paste the webhook link into **Webhook Url**. Options on the component:
+   - **Key**: which key opens the window (F8)
+   - **Include Screenshot**: on by default
+   - **Pause While Open**: freezes the game while they type
+   - **Only In Development Builds**: leave it out of public releases
+   - **Log Lines**: how many console lines to attach
+5. Build the game and send it to playtesters. It keeps working when scenes change. To open it from your own pause menu button instead, call `DevtimeBugReporter.Instance.Open()`.
+
+It works with both Unity input systems (the old Input Manager and the new Input System package).
+
+**Heads up:** the webhook link is inside the game's files, so someone who digs through them could post to that channel. Use a channel that's only for reports. If it ever gets spammed, delete the webhook in Discord and make a new one.
+
+---
+
+## 14. Instant replay clips
+
+Like the replay button on a console. With **Settings → Clips** on, Devtime keeps the last 30, 60, 90 or 120 seconds of your screen in memory. When something cool or broken happens, save them with:
+- the clip key: `Ctrl + Alt + Shift + C` (`Cmd + Option + Shift + C` on Mac), or `Super + Alt + C` on Hyprland after the setup command below
+- **Clip that** in the tray menu
+- the **● Clip that** button in the bottom bar
+
+Nothing is saved until you clip. Clips are in **Devlog → Clips**, and each one is added to the session you were tracking. For each clip you can:
+- **Play** it, or set a start and end time and **Save cut** to trim it
+- make a **Vertical** (9:16, 1080×1920) version for TikTok, Shorts or Reels, or a small looping **GIF**
+- post it to the project's **Discord** channel (up to 10 MB; any team member can, without seeing the webhook link)
+- turn it into a bug **Task**
+
+What it uses:
+- **Linux:** [GPU Screen Recorder](https://git.dec05eba.com/gpu-screen-recorder/about/), a free open-source recorder that uses your graphics card, so it barely costs any performance. It works on Hyprland and X11 with NVIDIA, AMD and Intel. On Arch: `sudo pacman -S --needed gpu-screen-recorder`. Devtime shows a **Needs GPU Screen Recorder** box with the command if it's missing. Options: **Ask which screen to record** (use the desktop's screen-share window instead of the whole screen) and **Computer sound**.
+- **Windows and Mac:** [FFmpeg](https://ffmpeg.org/download.html) records the main screen without sound. It uses the processor, so turn Clips off on slower computers when you don't need it. Windows: `winget install -e --id Gyan.FFmpeg`. Mac: `brew install ffmpeg`, then allow Screen Recording for Devtime when asked.
+- Trimming, vertical and GIF use FFmpeg on every system.
+
+**Hyprland clip key:** this adds one line to your Hyprland config (only if it isn't there yet) and reloads it. After that, `Super + Alt + C` saves a clip. The same command is in **Settings → Clips**.
+
+```
+grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER ALT, C, exec, devtime --clip\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload
+```
+
+---
+
+## 15. Troubleshooting
 
 **"command not found: devtime-update"**: open a new Terminal window and try again, or run `curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash`.
 
@@ -522,11 +602,16 @@ New-Item -ItemType Directory -Force "$env:APPDATA\dev.robertkent.devtime" | Out-
 
 **Idle detection says "not available" (Linux)**: open **Settings → Tracking → Detection status**. If a program is missing, a **Needs …** box there has the install command. You can also run `devtime --check-idle`. Wayland desktops other than Hyprland, Sway, KDE and GNOME 47+ may not support it yet.
 
+**Unity says it isn't connected**: make sure Devtime is open (it can be hidden in the tray), then in Unity go to **Edit → Preferences → Devtime** and click **Reconnect**. If Package Manager says it can't add the package, install Git and restart Unity Hub.
+
+**Clips don't record (Linux)**: open **Settings → Clips**; the red line under the switch says why. If GPU Screen Recorder stopped right away, turn on **Ask which screen to record** and pick your screen in the window that opens.
+
 **No reminder notifications (Linux)**: you need a notification service. Devtime shows a **Needs mako** box under **Settings → Tracking → Reminders** if you don't have one; see step 3 of [Hyprland setup](#11-hyprland-setup).
 
-**Uninstall (removes everything)**: in Devtime, go to **Settings → About → Uninstall Devtime…**. It lists every file and folder it will delete, then removes the app and everything it saved: settings, local data, caches, the open-at-login entry, and on Linux the app launcher entry and Devtime's two lines in your Hyprland config. Nothing is left behind. If the computer is the host, it warns you first, because that deletes everyone's tracked time (see [Moving the host](#12-moving-the-host-to-another-computer)).
+**Uninstall (removes everything)**: in Devtime, go to **Settings → About → Uninstall Devtime…**. It lists every file and folder it will delete, then removes the app and everything it saved: settings, local data, caches, the open-at-login entry, and on Linux the app launcher entry and Devtime's lines in your Hyprland config. Nothing is left behind. If the computer is the host, it warns you first, because that deletes everyone's tracked time (see [Moving the host](#12-moving-the-host-to-another-computer)).
 - The code folder `~/devtime` (only there if you built Devtime yourself) is kept unless you tick **Also delete the code folder**.
-- Programs you installed separately (Tailscale, mako, xprintidle) stay, since other apps may use them.
+- Programs you installed separately (Tailscale, mako, xprintidle, GPU Screen Recorder, FFmpeg) stay, since other apps may use them.
+- The Unity package stays in your Unity projects. Remove it there with Package Manager → **Devtime Bridge** → **Remove**.
 
 From Terminal instead (Mac and Linux), this shows the list and asks you to type `yes`:
 
@@ -544,12 +629,15 @@ devtime --uninstall --include-code
 
 ---
 
-## 14. For developers
+## 16. For developers
 
 ```
 server/      Rust sync server (axum + SQLite). Runs inside the app (host mode) or on its own.
 web/         The UI (React + TypeScript + Vite). Used by the desktop app and served to browsers.
-src-tauri/   Desktop shell (Tauri 2): idle/focus detection, tray menu, hotkey, autostart, notifications, host mode.
+src-tauri/   Desktop shell (Tauri 2): idle/focus detection, tray menu, hotkeys, autostart, notifications, host mode,
+             instant replay clips, and the localhost bridge the Unity package talks to.
+unity/       The Unity package (com.devtime.bridge): editor bridge + in-game bug reporter.
+             After adding a file there, run `python3 scripts/unity-meta.py` (Unity needs a .meta file for each one).
 scripts/     install.sh: downloads the finished app (or builds it with --source); also the updater.
              release.sh: publishes a new version.
 .github/     release.yml: GitHub builds the Mac, Linux and Windows apps for each release.
@@ -557,7 +645,7 @@ scripts/     install.sh: downloads the finished app (or builds it with --source)
 
 - Live-reload dev mode: `cd ~/devtime && npm run dev`
 - Server only, without a window (e.g. on an always-on Linux box): `cd ~/devtime && cargo run --release -p devtime-server -- --port 7420 --data ~/devtime-data`
-- Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection), `devtime --uninstall` (remove everything).
+- Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --clip` (save an instant replay clip), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection), `devtime --uninstall` (remove everything).
 - Build and install your own local changes (Mac/Linux): `devtime-update --source`
 
 ### Publishing a new version

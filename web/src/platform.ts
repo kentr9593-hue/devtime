@@ -120,6 +120,8 @@ export interface TrayState {
   mode: string;
   idle_minutes: number;
   auto_category: boolean;
+  /** Seconds the instant-replay buffer keeps (0 = not running): shows "Clip that" in the menu. */
+  clip_seconds: number;
 }
 export async function setTrayState(state: TrayState) {
   if (isDesktop) await invoke('set_tray_state', { state }).catch((e) => console.warn('tray menu', e));
@@ -139,9 +141,9 @@ export async function takeStartupToggle(): Promise<boolean> {
   if (!isDesktop) return false;
   return invoke<boolean>('take_startup_toggle').catch(() => false);
 }
-/** Registers the start/stop hotkey. Rejects with a message if the system won't allow it. */
-export async function setHotkey(accel: string) {
-  if (isDesktop) await invoke('set_hotkey', { accel });
+/** Registers the start/stop and "Clip that" hotkeys. Rejects with a message if the system won't allow one. */
+export async function setHotkeys(toggle: string, clip: string) {
+  if (isDesktop) await invoke('set_hotkeys', { toggle, clip });
 }
 // ---------- project folders ----------
 export interface FolderInfo {
@@ -265,4 +267,47 @@ export async function autostartSet(on: boolean): Promise<boolean> {
 }
 export async function notify(title: string, body: string) {
   if (isDesktop) await invoke('notify', { title, body }).catch((e) => console.warn('notification', e));
+}
+
+// ---------- instant replay clips ----------
+export interface ClipStatus {
+  running: boolean;
+  seconds: number;
+  tool: string | null;
+  /** "gpu-screen-recorder" or "ffmpeg" to install. */
+  missing: string | null;
+  error: string | null;
+  dir: string;
+}
+export interface ClipFile {
+  file: string;
+  created: number;
+  bytes: number;
+}
+export const clipStatus = () => invoke<ClipStatus>('clip_status');
+export const clipStart = (seconds: number, portal: boolean, audio: boolean) => invoke<void>('clip_start', { seconds, portal, audio });
+export const clipStop = () => invoke<void>('clip_stop');
+/** Saves the buffer; returns the clip's full path. */
+export const clipSave = (name: string) => invoke<string>('clip_save', { name });
+export const clipList = () => (isDesktop ? invoke<ClipFile[]>('clip_list') : Promise.resolve([] as ClipFile[]));
+/** Returns the new file's name. */
+export const clipExport = (file: string, start: number, end: number, vertical: boolean, gif: boolean) => invoke<string>('clip_export', { file, start, end, vertical, gif });
+export const clipDelete = (file: string) => invoke<void>('clip_delete', { file });
+export const clipDuration = (file: string) => invoke<number | null>('clip_duration', { file });
+export const clipOpen = (file?: string) => invoke<void>('clip_open', { file: file ?? null });
+export const clipPost = (server: string, token: string, project: string, file: string, message: string) =>
+  invoke<void>('clip_post', { server, token, project, file, message });
+
+// ---------- unity ----------
+export interface UnityStatus {
+  listening: boolean;
+  port: number;
+  last_seen: number | null;
+  editor: { project?: string; unity?: string; package?: string } | null;
+}
+export const unityStatus = () => (isDesktop ? invoke<UnityStatus>('unity_status') : Promise.resolve(null));
+export async function onUnity(cb: (e: any) => void) {
+  if (!isDesktop) return;
+  const { listen } = await import('@tauri-apps/api/event');
+  await listen<any>('unity', (e) => cb(e.payload));
 }

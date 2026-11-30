@@ -72,9 +72,25 @@ export interface Settings {
   /** Nudge to take a break after this long tracking without one. */
   breakReminder: boolean;
   breakMinutes: number;
+  /** Instant replay: keep the last `clipSeconds` of the screen in memory; "Clip that" saves them. */
+  clips: boolean;
+  clipSeconds: number;
+  /** Global "Clip that" hotkey (Tauri accelerator). Empty = off. */
+  clipHotkey: string;
+  /** Record through the desktop's screen-share prompt instead of the whole screen (Linux). */
+  clipPortal: boolean;
+  /** Include computer audio in clips (Linux, gpu-screen-recorder). */
+  clipAudio: boolean;
+  /** Unity package: play mode counts as Testing. */
+  unityPlayTesting: boolean;
+  /** Unity package: add the open scene and saved assets to the session's "worked on". */
+  unityWorkedOn: boolean;
+  /** Unity package: notify when a build finishes. */
+  unityBuildNotify: boolean;
 }
 
 export const DEFAULT_HOTKEY = 'CmdOrCtrl+Alt+Shift+T';
+export const DEFAULT_CLIP_HOTKEY = 'CmdOrCtrl+Alt+Shift+C';
 
 export type TimerFont = 'bold' | 'rounded' | 'thin' | 'mono';
 
@@ -142,6 +158,14 @@ const defaults: Settings = {
   remindTimerOffMinutes: 5,
   breakReminder: true,
   breakMinutes: 90,
+  clips: false,
+  clipSeconds: 60,
+  clipHotkey: DEFAULT_CLIP_HOTKEY,
+  clipPortal: false,
+  clipAudio: false,
+  unityPlayTesting: true,
+  unityWorkedOn: true,
+  unityBuildNotify: true,
 };
 
 let current: Settings = load(KEY, defaults);

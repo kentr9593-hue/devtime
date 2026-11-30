@@ -75,6 +75,27 @@ pub(crate) async fn send(url: &str, content: &str) -> Result<(), String> {
     }
 }
 
+/// Post a message with one attached file (a clip, GIF or screenshot).
+pub(crate) async fn send_file(url: &str, content: &str, name: &str, mime: &str, bytes: Vec<u8>) -> Result<(), String> {
+    let payload = serde_json::json!({ "content": content, "username": "Devtime", "allowed_mentions": { "parse": [] } }).to_string();
+    let part = reqwest::multipart::Part::bytes(bytes).file_name(name.to_string()).mime_str(mime).map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new().text("payload_json", payload).part("files[0]", part);
+    let res = reqwest::Client::new()
+        .post(url)
+        .multipart(form)
+        .timeout(Duration::from_secs(180))
+        .send()
+        .await
+        .map_err(|e| format!("couldn't reach Discord: {e}"))?;
+    if res.status().is_success() {
+        Ok(())
+    } else if res.status().as_u16() == 413 {
+        Err("Discord says the file is too big".into())
+    } else {
+        Err(format!("Discord answered {}", res.status()))
+    }
+}
+
 pub(crate) fn dur(ms: i64) -> String {
     let m = (ms.max(0) + 30_000) / 60_000;
     if m < 60 {

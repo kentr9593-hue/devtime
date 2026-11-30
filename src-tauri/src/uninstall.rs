@@ -102,7 +102,7 @@ pub fn has_hyprland_lines() -> bool {
 
 fn is_devtime_line(l: &str) -> bool {
     let l = l.trim();
-    l.contains("devtime --toggle") || l.contains("devtime --hidden")
+    l.contains("devtime --toggle") || l.contains("devtime --hidden") || l.contains("devtime --clip")
 }
 
 /// Remove Devtime's lines from the Hyprland config (leaves everything else as it was).

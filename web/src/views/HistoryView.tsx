@@ -1,4 +1,4 @@
-import { CalendarRange, Download, ScrollText, FileCode2, GitCommitHorizontal, History, Pencil } from 'lucide-react';
+import { CalendarRange, Download, ScrollText, FileCode2, GitCommitHorizontal, History, Package, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { CatChip, Empty, Panel, Seg } from '../ui';
@@ -9,13 +9,16 @@ import { SessionEditor } from './SessionEditor';
 import { Timeline } from './Timeline';
 import { WeeklySummary } from './WeeklySummary';
 import { PatchNotes } from './PatchNotes';
+import { ClipsList } from './Clips';
+import { sizeText, useEditorEvents, type EditorEvent } from '../unity';
+import { addDays } from '../util';
 
 export function HistoryView() {
   const st = useStore();
   const [who, setWho] = useState<string>('all');
   const [editing, setEditing] = useState<Session | null>(null);
   const [limitDays, setLimitDays] = useState(14);
-  const [view, setView] = useState<'list' | 'timeline'>('list');
+  const [view, setView] = useState<'list' | 'timeline' | 'clips'>('list');
   const [weekly, setWeekly] = useState(false);
   const [patch, setPatch] = useState(false);
 
@@ -29,6 +32,20 @@ export function HistoryView() {
     return [...m.entries()].sort((a, b) => b[0] - a[0]);
   }, [filtered]);
   const taskTitle = (id: string | null) => st.tasks.find((t) => t.id === id)?.title;
+  // Unity builds show up in the devlog on the day they happened.
+  const since = useMemo(() => startOfDay(addDays(Date.now(), -120)), []);
+  const events = useEditorEvents(since);
+  const builds = useMemo(() => {
+    const m = new Map<number, EditorEvent[]>();
+    for (const e of events) if (e.kind === 'build' && (who === 'all' || e.user_id === who)) m.set(startOfDay(e.at), [...(m.get(startOfDay(e.at)) ?? []), e]);
+    return m;
+  }, [events, who]);
+  // Days with sessions or builds, newest first.
+  const shownDays = useMemo(() => {
+    const m = new Map(days);
+    for (const d of builds.keys()) if (!m.has(d)) m.set(d, []);
+    return [...m.entries()].sort((a, b) => b[0] - a[0]);
+  }, [days, builds]);
 
   const exportCsv = () => {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -60,6 +77,7 @@ export function HistoryView() {
             options={[
               { v: 'list', label: 'List' },
               { v: 'timeline', label: 'Timeline' },
+              { v: 'clips', label: 'Clips' },
             ]}
           />
           <Seg
@@ -81,15 +99,33 @@ export function HistoryView() {
       }
     >
       {view === 'timeline' && <Timeline who={who} />}
+      {view === 'clips' && <ClipsList />}
       {view === 'list' && <p className="desc">Every session with its note — a running record of what got built and when.</p>}
-      {view === 'list' && days.length === 0 && <Empty>No sessions yet.</Empty>}
-      {view === 'list' && days.slice(0, limitDays).map(([day, list]) => (
+      {view === 'list' && shownDays.length === 0 && <Empty>No sessions yet.</Empty>}
+      {view === 'list' && shownDays.slice(0, limitDays).map(([day, list]) => (
         <div className="daygroup" key={day}>
           <h4>
             <span>{dayLabel(day)}</span>
             <span>{dur(list.reduce((a, s) => a + sessionMs(s), 0))}</span>
           </h4>
           <div className="list">
+            {(builds.get(day) ?? []).map((b) => (
+              <div className="item" key={b.id}>
+                <Package size={16} style={{ color: b.data.result === 'Succeeded' ? 'var(--accent)' : 'var(--danger)', flexShrink: 0 }} />
+                <div className="grow">
+                  <div className="title">
+                    {b.data.result === 'Succeeded' ? 'Built' : `Build ${String(b.data.result ?? '').toLowerCase()}`} for {b.data.platform}
+                    {b.data.bytes ? ` · ${sizeText(b.data.bytes)}` : ''}
+                  </div>
+                  <div className="sub">
+                    {b.user} · {timeOfDay(b.at)}
+                    {b.data.warnings ? ` · ${b.data.warnings} warnings` : ''}
+                  </div>
+                </div>
+                <div className="time">{dur(b.ms)}</div>
+                <div className="acts" />
+              </div>
+            ))}
             {[...list].reverse().map((s) => (
               <div className="item" key={s.id}>
                 <CatChip c={s.category} />
@@ -121,7 +157,7 @@ export function HistoryView() {
           </div>
         </div>
       ))}
-      {view === 'list' && days.length > limitDays && (
+      {view === 'list' && shownDays.length > limitDays && (
         <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
           <button className="btn" onClick={() => setLimitDays(limitDays + 14)}>
             Show older

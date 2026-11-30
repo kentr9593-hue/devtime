@@ -11,6 +11,8 @@ import { startTimelapse, useTimelapse } from './timelapse';
 import { startPomodoro } from './pomodoro';
 import { startTodoSync } from './todos';
 import { startArtReminders } from './art';
+import { saveClip, startClips, useClips } from './clips';
+import { startUnity, useUnityLive } from './unity';
 import { BugReportModal } from './views/BugReport';
 import { resolvePrompt, startTracker, useTracker } from './tracker';
 import { Modal } from './ui';
@@ -44,6 +46,8 @@ export default function App() {
   const tr = useTracker();
   const up = useUpdates();
   const tl = useTimelapse();
+  const clips = useClips();
+  const unity = useUnityLive();
   const [tab, setTab] = useState<Tab>('timer');
   const [pinned, setPinned] = useState(false);
   const [bugOpen, setBugOpen] = useState(false);
@@ -65,6 +69,8 @@ export default function App() {
     startTimelapse();
     startTodoSync();
     startArtReminders();
+    startClips();
+    startUnity();
     if (isDesktop && s.hostMode) void hostStart(s.hostPort).catch(() => {});
   }, []);
 
@@ -168,6 +174,16 @@ export default function App() {
             {Math.round(s.uiScale * 100)}%
             <button onClick={() => setSettings({ uiScale: Math.min(1.6, +(s.uiScale + 0.05).toFixed(2)) })}>+</button>
           </span>
+          {unity.playing && (
+            <span className="unity-play" title="Unity is in play mode; it counts as Testing (Settings → Unity)">
+              ▶ Play mode
+            </span>
+          )}
+          {clips.status?.running && (
+            <button className="clip-pill" disabled={clips.saving} onClick={() => void saveClip()} title={`Instant replay keeps the last ${clips.status.seconds} seconds. Click (or use the clip key) to save them. Settings → Clips`}>
+              {clips.saving ? 'Saving…' : `● Clip that (${clips.status.seconds}s)`}
+            </button>
+          )}
           {tl.capturing && (
             <span className="tl-rec" title="Timelapse is taking screenshots while you work (Settings → Tracking → Timelapse)">
               ● Timelapse

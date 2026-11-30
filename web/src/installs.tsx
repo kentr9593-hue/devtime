@@ -84,14 +84,22 @@ function helper(id: string, info: PlatformInfo): Helper | null {
     case 'ffmpeg':
       return {
         name: 'FFmpeg',
-        what: 'The standard free, open-source video tool. Devtime uses it to turn a day of timelapse screenshots into an .mp4 video. Your screenshots are kept even without it.',
+        what: 'The standard free, open-source video tool. Devtime uses it to turn a day of timelapse screenshots into an .mp4 video, and for instant-replay clips (recording on Windows and Mac, and trimming, vertical and GIF exports everywhere). Your screenshots and clips are kept even without it.',
         url: 'https://ffmpeg.org/download.html',
         commands: {
           arch: 'sudo pacman -S --needed ffmpeg',
           debian: 'sudo apt-get install -y ffmpeg',
           fedora: 'sudo dnf install -y ffmpeg-free',
+          macos: 'brew install ffmpeg',
           windows: 'winget install -e --id Gyan.FFmpeg',
         },
+      };
+    case 'gpu-screen-recorder':
+      return {
+        name: 'GPU Screen Recorder',
+        what: 'A free, open-source screen recorder for Linux (like NVIDIA ShadowPlay) that records with your graphics card, so it barely costs any performance. Devtime runs it in replay mode: it keeps only the last minute or so in memory, and nothing is saved until you press Clip that. Works on Wayland (Hyprland) and X11, with NVIDIA, AMD and Intel.',
+        url: 'https://git.dec05eba.com/gpu-screen-recorder/about/',
+        commands: { arch: 'sudo pacman -S --needed gpu-screen-recorder' },
       };
     case 'tailscale':
       return {

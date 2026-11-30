@@ -1,6 +1,7 @@
-// Desktop-only wiring: the tray menu, the start/stop hotkey, `devtime --toggle`, and reminders.
-import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkey, setTrayState, takeStartupToggle } from './platform';
+// Desktop-only wiring: the tray menu, the start/stop and clip hotkeys, `devtime --toggle` / `--clip`, and reminders.
+import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
 import { getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
+import { getClips, saveClip, subscribeClips } from './clips';
 import { currentProjectId, flushOutbox, getState, subscribeStore } from './store';
 import { endForQuit, getTracker, matchRule, setTemplate, subscribeTracker, toggle } from './tracker';
 import { CATEGORIES, catInfo, dur, MIN, type Category } from './util';
@@ -50,6 +51,7 @@ function pushTray() {
     mode: s.mode,
     idle_minutes: s.idleMinutes,
     auto_category: s.autoCategory,
+    clip_seconds: getClips().status?.running ? getClips().status!.seconds : 0,
   });
 }
 
@@ -60,6 +62,7 @@ async function handleAction(action: string) {
     await quitApp();
     return;
   }
+  if (action === 'clip') return void saveClip();
   if (!loggedInAndReady()) return;
   const [kind, value] = [action.split(':')[0], action.slice(action.indexOf(':') + 1)];
   if (action === 'toggle') toggle();
@@ -75,7 +78,8 @@ async function handleAction(action: string) {
 let hotkeyWanted: string | null = null;
 let wayland = false;
 async function applyHotkey() {
-  const accel = getSettings().hotkey;
+  const s = getSettings();
+  const accel = `${s.hotkey}|${s.clips ? s.clipHotkey : ''}`;
   if (accel === hotkeyWanted) return;
   hotkeyWanted = accel;
   if (wayland) {
@@ -85,7 +89,7 @@ async function applyHotkey() {
     return;
   }
   try {
-    await setHotkey(accel);
+    await setHotkeys(s.hotkey, s.clips ? s.clipHotkey : '');
     hotkeyStatus.ok = true;
     hotkeyStatus.message = '';
   } catch (e) {
@@ -154,6 +158,7 @@ export function startDesktop() {
   };
   subscribeStore(schedule);
   subscribeTracker(schedule);
+  subscribeClips(schedule);
   subscribeSettings(() => {
     schedule();
     void applyHotkey();

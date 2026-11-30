@@ -845,8 +845,9 @@ dependencies = [
 
 [[package]]
 name = "devtime"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
+ "axum",
  "devtime-server",
  "if-addrs",
  "reqwest 0.12.28",
@@ -859,6 +860,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "tokio",
+ "uuid",
  "wayland-client",
  "wayland-protocols",
  "windows-sys 0.59.0",
@@ -866,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "devtime-server"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "argon2",
  "axum",
@@ -3305,6 +3307,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-core",
+ "futures-util",
  "http",
  "http-body",
  "http-body-util",
@@ -3313,6 +3316,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",

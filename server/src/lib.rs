@@ -102,6 +102,10 @@ CREATE TABLE IF NOT EXISTS bug_reports(id TEXT PRIMARY KEY, user_id TEXT NOT NUL
   status TEXT NOT NULL DEFAULT 'open', created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS milestones(id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   name TEXT NOT NULL, due INTEGER, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS editor_events(id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, at INTEGER NOT NULL, ms INTEGER NOT NULL DEFAULT 0,
+  data TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX IF NOT EXISTS editor_events_proj_at ON editor_events(project_id, at);
 "#;
 
 pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
@@ -125,6 +129,7 @@ pub fn open_db(path: &std::path::Path) -> rusqlite::Result<Connection> {
     add_column(&c, "projects", "discord_hour", "INTEGER NOT NULL DEFAULT 21")?;
     add_column(&c, "projects", "tz_offset", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&c, "projects", "discord_last_daily", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(&c, "projects", "discord_builds", "INTEGER NOT NULL DEFAULT 1")?;
     number_tasks(&c)?;
     Ok(c)
 }
@@ -182,6 +187,8 @@ fn router(state: AppState) -> Router {
         .route("/api/projects/{id}", axum::routing::patch(patch_project).delete(delete_project))
         .route("/api/projects/{id}/members", get(list_members).post(add_member))
         .route("/api/projects/{id}/discord/test", post(discord_test))
+        .route("/api/projects/{id}/discord/file", post(discord_file).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)))
+        .route("/api/projects/{id}/events", get(list_events).post(add_events))
         .route("/api/projects/{id}/milestones", get(list_milestones).post(create_milestone))
         .route("/api/milestones/{id}", axum::routing::patch(patch_milestone).delete(delete_milestone))
         .route("/api/bugs", get(list_bugs).post(create_bug))
@@ -398,7 +405,7 @@ async fn list_projects(State(s): State<AppState>, headers: HeaderMap) -> R {
     let db = s.db.lock().unwrap();
     let mut st = db.prepare(
         "SELECT p.id, p.name, p.color, p.owner_id, (SELECT COUNT(*) FROM members m2 WHERE m2.project_id=p.id), p.github_repo, p.ai_instructions,
-            p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour
+            p.discord_webhook, p.discord_live, p.discord_daily, p.discord_hour, p.discord_builds
          FROM projects p JOIN members m ON m.project_id=p.id WHERE m.user_id=?1 ORDER BY p.created",
     )?;
     let rows = st
@@ -411,7 +418,8 @@ async fn list_projects(State(s): State<AppState>, headers: HeaderMap) -> R {
                 // The webhook link is only shown to the owner; everyone else just sees whether it's set.
                 "discord_webhook": if owner == u.id || u.is_admin { hook.clone() } else { String::new() },
                 "discord_set": !hook.is_empty(), "discord_live": r.get::<_, i64>(8)? != 0,
-                "discord_daily": r.get::<_, i64>(9)? != 0, "discord_hour": r.get::<_, i64>(10)?}))
+                "discord_daily": r.get::<_, i64>(9)? != 0, "discord_hour": r.get::<_, i64>(10)?,
+                "discord_builds": r.get::<_, i64>(11)? != 0}))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
@@ -427,6 +435,7 @@ struct ProjectBody {
     discord_live: Option<bool>,
     discord_daily: Option<bool>,
     discord_hour: Option<i64>,
+    discord_builds: Option<bool>,
     /// Minutes to add to UTC to get the owner's local time (for the daily summary hour).
     tz_offset: Option<i64>,
 }
@@ -480,6 +489,9 @@ async fn patch_project(State(s): State<AppState>, headers: HeaderMap, Path(id): 
     if let Some(v) = b.discord_daily {
         db.execute("UPDATE projects SET discord_daily=?1 WHERE id=?2", params![v as i64, id])?;
     }
+    if let Some(v) = b.discord_builds {
+        db.execute("UPDATE projects SET discord_builds=?1 WHERE id=?2", params![v as i64, id])?;
+    }
     if let Some(h) = b.discord_hour {
         db.execute("UPDATE projects SET discord_hour=?1 WHERE id=?2", params![h.clamp(0, 23), id])?;
     }
@@ -505,6 +517,133 @@ async fn discord_test(State(s): State<AppState>, headers: HeaderMap, Path(id): P
     }
     discord::send(&url, &format!("✅ Devtime is connected. Updates for **{name}** will show up here.")).await.map_err(|e| bad(&e))?;
     Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+struct FileQuery {
+    name: String,
+    #[serde(default)]
+    message: String,
+}
+
+/// Post a file (an instant-replay clip or GIF) to the project's Discord channel. Any member can, but
+/// only the server knows the webhook link.
+async fn discord_file(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Query(q): Query<FileQuery>, body: axum::body::Bytes) -> R {
+    let u = auth(&s, &headers)?;
+    let name: String = q.name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).take(80).collect();
+    let mime = if name.ends_with(".gif") {
+        "image/gif"
+    } else if name.ends_with(".mp4") {
+        "video/mp4"
+    } else if name.ends_with(".png") {
+        "image/png"
+    } else {
+        return Err(bad("only .mp4, .gif and .png files can be posted"));
+    };
+    if body.is_empty() || body.len() > 10 * 1024 * 1024 {
+        return Err(bad("the file has to be under Discord's 10 MB limit"));
+    }
+    let (url, project, who) = {
+        let db = s.db.lock().unwrap();
+        require_member(&db, &id, &u.id)?;
+        let h = discord::hook(&db, &id).ok_or_else(|| bad("this project has no Discord channel set (Settings → Discord)"))?;
+        (h.url, h.name, display_name(&db, &u.id))
+    };
+    let msg: String = q.message.trim().chars().take(1500).collect();
+    let content = if msg.is_empty() { format!("🎬 **{who}** · {project}") } else { format!("🎬 **{who}** · {project}: {msg}") };
+    discord::send_file(&url, &content, &name, mime, body.to_vec()).await.map_err(|e| bad(&e))?;
+    Ok(Json(json!({"ok": true})))
+}
+
+// ---------- Unity editor events (play mode, waits, builds, errors) ----------
+fn display_name(db: &Connection, user: &str) -> String {
+    db.query_row("SELECT display_name FROM users WHERE id=?1", [user], |r| r.get(0)).unwrap_or_else(|_| "Someone".into())
+}
+
+const EVENT_KINDS: &[&str] = &["wait", "build", "errors", "play"];
+
+#[derive(Deserialize)]
+struct EventIn {
+    id: String,
+    kind: String,
+    at: i64,
+    #[serde(default)]
+    ms: i64,
+    #[serde(default)]
+    data: Value,
+}
+#[derive(Deserialize)]
+struct EventsBody {
+    events: Vec<EventIn>,
+}
+
+fn size_text(bytes: i64) -> String {
+    let b = bytes.max(0) as f64;
+    if b >= 1024.0 * 1024.0 * 1024.0 {
+        format!("{:.2} GB", b / 1024.0 / 1024.0 / 1024.0)
+    } else if b >= 1024.0 * 1024.0 {
+        format!("{:.1} MB", b / 1024.0 / 1024.0)
+    } else {
+        format!("{:.0} KB", b / 1024.0)
+    }
+}
+
+async fn add_events(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<EventsBody>) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    require_member(&db, &id, &u.id)?;
+    let mut added = 0;
+    for e in b.events.into_iter().take(500) {
+        if e.id.len() < 8 || e.id.len() > 64 || !EVENT_KINDS.contains(&e.kind.as_str()) {
+            continue;
+        }
+        let data = if e.data.is_object() { e.data.to_string() } else { "{}".into() };
+        if data.len() > 4000 {
+            continue;
+        }
+        let n = db.execute(
+            "INSERT OR IGNORE INTO editor_events(id, project_id, user_id, kind, at, ms, data) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![e.id, id, u.id, e.kind, e.at, e.ms.max(0), data],
+        )?;
+        added += n;
+        if n == 1 && e.kind == "build" && e.data.get("result").and_then(|r| r.as_str()) == Some("Succeeded") {
+            let builds: i64 = db.query_row("SELECT discord_builds FROM projects WHERE id=?1", [&id], |r| r.get(0)).unwrap_or(0);
+            if let Some(h) = discord::hook(&db, &id).filter(|_| builds != 0) {
+                let platform = e.data.get("platform").and_then(|p| p.as_str()).unwrap_or("?");
+                let bytes = e.data.get("bytes").and_then(|p| p.as_i64()).unwrap_or(0);
+                let size = if bytes > 0 { format!(": {}", size_text(bytes)) } else { String::new() };
+                discord::post(h.url, format!("📦 **{}** built {} for {platform}{size} in {}", display_name(&db, &u.id), h.name, discord::dur(e.ms)));
+            }
+        }
+    }
+    if added > 0 {
+        bump(&s);
+    }
+    Ok(Json(json!({"added": added})))
+}
+
+#[derive(Deserialize)]
+struct SinceQuery {
+    #[serde(default)]
+    since: i64,
+}
+
+async fn list_events(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Query(q): Query<SinceQuery>) -> R {
+    let u = auth(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    require_member(&db, &id, &u.id)?;
+    let mut st = db.prepare(
+        "SELECT e.id, e.user_id, u.display_name, e.kind, e.at, e.ms, e.data FROM editor_events e JOIN users u ON u.id=e.user_id
+         WHERE e.project_id=?1 AND e.at>=?2 ORDER BY e.at DESC LIMIT 20000",
+    )?;
+    let rows = st
+        .query_map(params![id, q.since], |r| {
+            let data: String = r.get(6)?;
+            Ok(json!({"id": r.get::<_, String>(0)?, "user_id": r.get::<_, String>(1)?, "user": r.get::<_, String>(2)?, "kind": r.get::<_, String>(3)?,
+                "at": r.get::<_, i64>(4)?, "ms": r.get::<_, i64>(5)?, "data": serde_json::from_str::<Value>(&data).unwrap_or(json!({}))}))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!(rows)))
 }
 
 // ---------- bug reports (about Devtime itself) ----------

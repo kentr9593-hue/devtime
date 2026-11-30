@@ -26,6 +26,7 @@ export interface Project {
   discord_live?: boolean;
   discord_daily?: boolean;
   discord_hour?: number;
+  discord_builds?: boolean;
 }
 export interface Milestone {
   id: string;

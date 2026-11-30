@@ -223,6 +223,16 @@ function followsApp() {
  * we switched to. Switching only happens when the kind of app changes, so picking a category by hand
  * sticks until you move to a different kind of work app.
  */
+/** While set (Unity play mode → Testing), work apps count as this category instead of their own. */
+let categoryOverride: Category | null = null;
+export function setCategoryOverride(c: Category | null) {
+  categoryOverride = c;
+}
+function effectiveCategory(app: string | null): Category | null {
+  const cat = matchRule(app);
+  return cat && categoryOverride ? categoryOverride : cat;
+}
+
 let followed: { pending: Category | null; since: number; applied: Category | null } = { pending: null, since: 0, applied: null };
 
 function followApp(cat: Category | null, now: number) {
@@ -393,6 +403,16 @@ function noteWorkedOn(app: string | null) {
   set({ running: { ...r, worked_on: [...cur, ...add].slice(0, 40).join('\n') } });
 }
 
+/** Add items (a scene, an asset, a clip) to the running session's "worked on" list. */
+export function addWorkedOn(items: string[]) {
+  const r = t.running;
+  if (!r || !items.length) return;
+  const cur = (r.worked_on ?? '').split('\n').filter(Boolean);
+  const add = items.map((i) => i.trim()).filter((i) => i && !cur.includes(i));
+  if (!add.length) return;
+  set({ running: { ...r, worked_on: [...cur, ...add].slice(0, 40).join('\n') } });
+}
+
 export function matchRule(app: string | null): Category | null {
   if (!app) return null;
   const a = app.toLowerCase();
@@ -440,7 +460,7 @@ export async function tick() {
     } else if (t.app) {
       set({ app: null });
     }
-    if (follow) followApp(matchRule(t.app), now);
+    if (follow) followApp(effectiveCategory(t.app), now);
     else followed = { pending: null, since: 0, applied: null };
     if (project) followProject(matchProject(t.app), now);
     else projectFollow = { pending: null, since: 0, applied: null };
@@ -450,7 +470,7 @@ export async function tick() {
 
     // 4) Focused-app auto tracking.
     if (s.mode === 'focus') {
-      const cat = matchRule(t.app);
+      const cat = effectiveCategory(t.app);
       const away = t.paused?.reason === 'idle' || t.paused?.reason === 'sleep' || t.prompt;
       if (cat) {
         unmatchedSince = null;
