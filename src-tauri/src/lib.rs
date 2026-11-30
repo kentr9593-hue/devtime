@@ -4,6 +4,7 @@ mod focus;
 mod folders;
 mod host;
 mod idle;
+mod migrate;
 mod scan;
 mod system;
 mod timelapse;
@@ -189,6 +190,8 @@ pub fn run() {
             if let Some(dir) = data_dir(app.handle()) {
                 tauri::async_runtime::spawn(unity::run(app.handle().clone(), dir));
             }
+            let handle = app.handle().clone();
+            std::thread::spawn(move || migrate::run_once(&handle));
             if !start_hidden {
                 show(app.handle());
             }
