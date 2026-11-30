@@ -1,4 +1,5 @@
 // Stats → Take care: your burnout warnings right now. Only you see these.
+import { w } from '../../words';
 import { HeartPulse } from 'lucide-react';
 import { currentWarnings } from '../../burnoutWatch';
 import { useSettings } from '../../settings';
@@ -9,7 +10,7 @@ export function TakeCarePanel({ now }: { now: number }) {
   const warnings = currentWarnings(now);
   if (warnings.length === 0) return null;
   return (
-    <Panel icon={<HeartPulse size={18} color="var(--warn)" />} title="Take care">
+    <Panel icon={<HeartPulse size={18} color="var(--warn)" />} title={w('takeCare')}>
       {warnings.map((w) => (
         <p key={w.rule} style={{ margin: '0 0 6px' }}>
           {w.message}

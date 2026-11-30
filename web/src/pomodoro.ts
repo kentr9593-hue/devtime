@@ -1,5 +1,6 @@
 // Pomodoro mode: focus blocks (25 min) and breaks (5 min, a long one every 4th) while you track.
 // With auto-pause, the timer stops for the break and starts again after it.
+import { w } from './words';
 import { useSyncExternalStore } from 'react';
 import { isDesktop, notify } from './platform';
 import { getSettings } from './settings';
@@ -59,7 +60,7 @@ function startBreak(now: number) {
 }
 
 function endBreak(now: number) {
-  void notify('Back to it', `Break's over. Focus block ${state.done + 1} starts now.`);
+  void notify(w('backToIt'), `Break's over. Focus block ${state.done + 1} starts now.`);
   const resume = pausedForBreak && !getTracker().running;
   pausedForBreak = false;
   startFocus(now);

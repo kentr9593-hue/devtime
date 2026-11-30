@@ -1,3 +1,4 @@
+import { w } from '../words';
 import { CalendarRange, Download, ScrollText, FileCode2, GitCommitHorizontal, History, Package, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
@@ -68,7 +69,7 @@ export function HistoryView() {
   return (
     <Panel
       icon={<History size={18} />}
-      title="Devlog"
+      title={w('devlog')}
       right={
         <div className="row">
           <Seg

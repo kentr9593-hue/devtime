@@ -1,4 +1,5 @@
 // Instant replay: while on, the last N seconds of the screen are kept in memory; "Clip that" saves them.
+import { w } from './words';
 import { useSyncExternalStore } from 'react';
 import { clipSave, clipStart, clipStatus, clipStop, isDesktop, notify, type ClipStatus } from './platform';
 import { getSettings, subscribeSettings } from './settings';
@@ -88,7 +89,7 @@ export async function saveClip() {
     const file = path.split(/[\\/]/).pop() ?? path;
     addWorkedOn([`${file} (clip)`]);
     set({ saved: state.saved + 1, lastClip: file, error: '' });
-    void notify('Clip saved', `The last ${s.clipSeconds} seconds are in History → Clips (${file}).`);
+    void notify(w('clipSaved'), `The last ${s.clipSeconds} seconds are in History → Clips (${file}).`);
   } catch (e) {
     set({ error: String(e) });
     void notify("Couldn't save the clip", String(e));

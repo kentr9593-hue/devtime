@@ -1,5 +1,6 @@
 // Wrapped: the yearly recap. The host adds up the year (GET /api/projects/{id}/wrapped);
 // this turns its answer into a sequence of cards.
+import { w as word } from './words';
 import { optionalApi } from './store';
 import { catInfo, dur, type Category } from './util';
 
@@ -49,12 +50,12 @@ const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString([],
 
 export function wrappedCards(w: WrappedData): WrappedCard[] {
   const m = w.me;
-  if (m.total_ms <= 0) return [{ id: 'empty', title: `Your ${w.year}`, big: 'Nothing yet', sub: `No time tracked in ${w.year} on this project.` }];
-  const cards: WrappedCard[] = [{ id: 'total', title: `Your ${w.year}`, big: dur(m.total_ms), sub: `tracked over ${plural(m.days_tracked, 'day')}` }];
+  if (m.total_ms <= 0) return [{ id: 'empty', title: `${word('wrappedYear')} ${w.year}`, big: 'Nothing yet', sub: `No time tracked in ${w.year} on this project.` }];
+  const cards: WrappedCard[] = [{ id: 'total', title: `${word('wrappedYear')} ${w.year}`, big: dur(m.total_ms), sub: `tracked over ${plural(m.days_tracked, 'day')}` }];
   const top = m.categories[0];
   if (top) cards.push({ id: 'category', title: 'Most of it went to', big: catInfo(top.category).label, sub: `${dur(top.ms)}, ${Math.round((top.ms / m.total_ms) * 100)}% of your time` });
   const month = maxIndex(m.months);
-  cards.push({ id: 'month', title: 'Busiest month', big: MONTHS[month], sub: dur(m.months[month]) });
+  cards.push({ id: 'month', title: word('busiestMonth'), big: MONTHS[month], sub: dur(m.months[month]) });
   const hour = maxIndex(m.hours);
   cards.push({ id: 'rhythm', title: 'Your rhythm', big: WEEKDAYS[maxIndex(m.weekdays)], sub: `was your biggest day. Most often working around ${String(hour).padStart(2, '0')}:00.` });
   cards.push({
@@ -65,13 +66,13 @@ export function wrappedCards(w: WrappedData): WrappedCard[] {
   });
   if (m.top_tasks.length) {
     const [first, ...rest] = m.top_tasks;
-    cards.push({ id: 'tasks', title: 'Top task', big: `#${first.num} ${first.title}`, sub: [`${dur(first.ms)}`, ...rest.map((t) => `#${t.num} ${t.title} (${dur(t.ms)})`)].join(' · ') });
+    cards.push({ id: 'tasks', title: word('topTask'), big: `#${first.num} ${first.title}`, sub: [`${dur(first.ms)}`, ...rest.map((t) => `#${t.num} ${t.title} (${dur(t.ms)})`)].join(' · ') });
   }
-  if (m.tasks_done > 0) cards.push({ id: 'done', title: 'Finished', big: plural(m.tasks_done, 'task'), sub: 'that you worked on this year' });
+  if (m.tasks_done > 0) cards.push({ id: 'done', title: word('finished'), big: plural(m.tasks_done, 'task'), sub: 'that you worked on this year' });
   const u = m.unity;
   if (u.builds || u.plays || u.wait_ms) cards.push({ id: 'unity', title: 'In Unity', big: plural(u.builds, 'build'), sub: `${plural(u.plays, 'play session')} · ${dur(u.wait_ms)} waiting on Unity` });
   if (w.team) cards.push({ id: 'team', title: 'The team', big: dur(w.team.total_ms), sub: w.team.members.map((p) => `${p.name} ${dur(p.ms)}`).join(' · ') });
-  cards.push({ id: 'share', title: 'Share it', big: `${w.year}`, sub: 'Make a picture of your year to post.' });
+  cards.push({ id: 'share', title: word('shareIt'), big: `${w.year}`, sub: 'Make a picture of your year to post.' });
   return cards;
 }
 

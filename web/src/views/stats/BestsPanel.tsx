@@ -1,4 +1,5 @@
 // Stats → Personal bests: your streaks and records, so working alone still has something to beat.
+import { w } from '../../words';
 import { Trophy } from 'lucide-react';
 import { useGoals } from '../../goals';
 import { personalBests, streaks, STREAK_MIN_MS } from '../../insights';
@@ -26,7 +27,7 @@ export function BestsPanel({ now }: { now: number }) {
     ['Most tasks finished in a week', b.bestTasksWeek ? `${b.bestTasksWeek.n} (week of ${day(b.bestTasksWeek.week)})` : '—'],
   ];
   return (
-    <Panel icon={<Trophy size={18} />} title="Personal bests">
+    <Panel icon={<Trophy size={18} />} title={w('bests')}>
       {rows.map(([k, v]) => (
         <div key={k} className="row between" style={{ fontSize: 13.5, marginBottom: 7 }}>
           <span className="muted">{k}</span>

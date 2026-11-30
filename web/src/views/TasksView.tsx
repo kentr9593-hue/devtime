@@ -1,3 +1,4 @@
+import { w } from '../words';
 import { forecast, forecastText } from '../forecast';
 import { Check, ChevronRight, FileCode2, MessageSquare, FileUp, Flag, ListTodo, Play, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -55,7 +56,7 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
 
   return (
     <div className="stack">
-      <Panel icon={<ListTodo size={18} />} title="Tasks">
+      <Panel icon={<ListTodo size={18} />} title={w('tasks')}>
         <p className="desc">Features, art pieces, bugs — anything you want to see the time on. Shared with everyone on the project.</p>
         <div className="row">
           <input className="field" style={{ flex: '1 1 220px' }} placeholder="New task, e.g. Enemy patrol AI ~3h" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />

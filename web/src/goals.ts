@@ -1,5 +1,6 @@
 // Personal goals: loaded from the host (per project), progress from insights.ts,
 // and a notification the first time each goal is reached in its period.
+import { w } from './words';
 import { useEffect, useSyncExternalStore } from 'react';
 import { goalProgress, periodRange, type Goal } from './insights';
 import { notify } from './platform';
@@ -79,7 +80,7 @@ export async function checkGoalHits() {
     if (sent[key] || !goalProgress(g, mine, now).hit) continue;
     sent[key] = now;
     dirty = true;
-    void notify('Goal reached 🎯', `You did ${goalLabel(g)}. Nice work.`);
+    void notify(w('goalReached'), `You did ${goalLabel(g)}. Nice work.`);
   }
   for (const [k, t] of Object.entries(sent)) {
     if (now - t > 40 * DAY) {

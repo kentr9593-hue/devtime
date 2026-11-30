@@ -1,3 +1,4 @@
+import { w, type WordKey } from './words';
 import { Bug, ChartColumn, History, ListTodo, Minus, Pin, PinOff, Settings as Gear, Timer, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { hostStart, isDesktop, platformInfo, windowAction } from './platform';
@@ -28,6 +29,7 @@ import { TeamView } from './views/TeamView';
 import { TimerView } from './views/TimerView';
 
 type Tab = 'settings' | 'timer' | 'history' | 'tasks' | 'stats' | 'team';
+const TAB_WORDS: Record<Tab, WordKey> = { settings: 'settings', timer: 'timer', history: 'devlog', tasks: 'tasks', stats: 'stats', team: 'team' };
 const TABS: { id: Tab; icon: typeof Timer; label: string }[] = [
   { id: 'settings', icon: Gear, label: 'Settings' },
   { id: 'timer', icon: Timer, label: 'Timer' },
@@ -104,7 +106,7 @@ export default function App() {
         <div className="tabs" data-tauri-drag-region>
           {st.token &&
             TABS.map((t) => (
-              <button key={t.id} className={`iconbtn ${tab === t.id ? 'active' : ''}`} title={t.label} aria-label={t.label} onClick={() => setTab(t.id)}>
+              <button key={t.id} className={`iconbtn ${tab === t.id ? 'active' : ''}`} title={w(TAB_WORDS[t.id])} aria-label={w(TAB_WORDS[t.id])} onClick={() => setTab(t.id)}>
                 <t.icon size={19} />
               </button>
             ))}

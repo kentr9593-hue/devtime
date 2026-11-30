@@ -1,3 +1,4 @@
+import { w } from '../words';
 import { BookOpen, Flag, Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge, GitBranch, ListTodo, Users } from 'lucide-react';
 import { sizeText, useEditorEvents } from '../unity';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -87,7 +88,7 @@ export function StatsView() {
         />
         <span className="row" style={{ gap: 8 }}>
           <button className="btn" onClick={() => setShare({ wrapped: null, year: false })} title="A picture of your stats to post">
-            Share
+            {w('share')}
           </button>
           <select className="field" title="Wrapped: your year in review" value="" onChange={(e) => e.target.value && setWrapped(Number(e.target.value))}>
             <option value="">🎁 Wrapped…</option>
@@ -128,13 +129,13 @@ export function StatsView() {
       {share && <ShareCard initial={share.year ? 'year' : 'week'} wrapped={share.wrapped} onClose={() => setShare(null)} />}
 
       <div className="kpis">
-        <Kpi v={`${hours(total)}h`} l="Total" />
-        <Kpi v={dur(total / elapsedDays)} l="Daily average" />
-        <Kpi v={`${streak} day${streak === 1 ? '' : 's'}`} l="Streak (15m+ a day)" icon={<Flame size={16} color="var(--warn)" />} />
-        <Kpi v={dur(longest)} l="Longest session" />
+        <Kpi v={`${hours(total)}h`} l={w('total')} />
+        <Kpi v={dur(total / elapsedDays)} l={w('dailyAverage')} />
+        <Kpi v={`${streak} day${streak === 1 ? '' : 's'}`} l={w('streak')} icon={<Flame size={16} color="var(--warn)" />} />
+        <Kpi v={dur(longest)} l={w('longestSession')} />
       </div>
 
-      <Panel icon={<ChartColumn size={18} />} title="Time per day">
+      <Panel icon={<ChartColumn size={18} />} title={w('timePerDay')}>
         <StackedBars data={perDay} now={now} />
         <div className="legend">
           {CATEGORIES.map((c) => (
@@ -148,7 +149,7 @@ export function StatsView() {
 
       {featureOn(settings, 'steam') && <WishlistPanel />}
 
-      <Panel icon={<CalendarDays size={18} />} title="Activity">
+      <Panel icon={<CalendarDays size={18} />} title={w('activity')}>
         <Calendar sessions={sessions} now={now} />
       </Panel>
 
@@ -176,7 +177,7 @@ export function StatsView() {
           ))}
         </Panel>
 
-        <Panel icon={<ListTodo size={18} />} title="Top tasks">
+        <Panel icon={<ListTodo size={18} />} title={w('topTasks')}>
           {taskTotals.length === 0 && <div className="empty">No time logged to tasks in this range.</div>}
           <div className="list">
             {taskTotals.map(({ t, ms }) => (
@@ -236,14 +237,14 @@ export function StatsView() {
           <EstimateAccuracy tasks={st.tasks} />
         </Panel>
 
-        <Panel icon={<Clock3 size={18} />} title="Best hours">
+        <Panel icon={<Clock3 size={18} />} title={w('bestHours')}>
           <BestHours sessions={sessions} now={now} />
         </Panel>
 
         {featureOn(settings, 'unity') && <UnityPanel from={from} to={to} people={people} tracked={sessions.reduce((a, x) => a + overlapMs(x, from, to, now), 0)} />}
 
         {st.members.length > 1 && (
-          <Panel icon={<Users size={18} />} title="Team">
+          <Panel icon={<Users size={18} />} title={w('teamPanel')}>
             <div className="list">
               {memberTotals.map(({ m, ms }) => (
                 <div className="item" key={m.id}>

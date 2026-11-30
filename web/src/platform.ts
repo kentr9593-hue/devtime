@@ -122,6 +122,8 @@ export interface TrayState {
   auto_category: boolean;
   /** Seconds the instant-replay buffer keeps (0 = not running): shows "Clip that" in the menu. */
   clip_seconds: number;
+  /** The menu's words (pirate wording changes them); missing ones are the plain English. */
+  labels?: Record<string, string>;
 }
 export async function setTrayState(state: TrayState) {
   if (isDesktop) await invoke('set_tray_state', { state }).catch((e) => console.warn('tray menu', e));

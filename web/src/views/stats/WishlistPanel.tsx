@@ -1,4 +1,5 @@
 // Stats → Steam wishlists: the total over time (line) and wishlists added each day (bars).
+import { w } from '../../words';
 import { Heart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { currentProjectId, useStore } from '../../store';
@@ -32,7 +33,7 @@ export function WishlistPanel() {
   const line = series.map((d, i) => `${i ? 'L' : 'M'}${(i + 0.5) * step},${y(d.total)}`).join('');
 
   return (
-    <Panel icon={<Heart size={18} />} title="Steam wishlists" right={<Seg small value={range} onChange={setRange} options={[{ v: '90', label: '90 days' }, { v: 'all', label: 'All time' }]} />}>
+    <Panel icon={<Heart size={18} />} title={w('wishlists')} right={<Seg small value={range} onChange={setRange} options={[{ v: '90', label: '90 days' }, { v: 'all', label: 'All time' }]} />}>
       <div className="row" style={{ gap: 24, marginBottom: 8 }}>
         <div>
           <b style={{ fontSize: 24 }}>{fmt(data.total)}</b>

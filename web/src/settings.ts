@@ -86,6 +86,8 @@ export interface Settings {
   presetChosen: boolean;
   /** Count time per app, all day (this computer only). */
   screenTime: boolean;
+  /** Pirate wording for the main words. */
+  pirate: boolean;
   /** Vertical timelapse: the whole screen on a blurred background, or the centre cut out. */
   timelapseVertical: 'vertical-blur' | 'vertical-crop';
   breakMinutes: number;
@@ -181,6 +183,7 @@ const defaults: Settings = {
   features: {},
   presetChosen: false,
   screenTime: false,
+  pirate: false,
   timelapseVertical: 'vertical-blur',
   breakMinutes: 90,
   clips: false,

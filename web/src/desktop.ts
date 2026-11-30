@@ -1,4 +1,5 @@
 // Desktop-only wiring: the tray menu, the start/stop and clip hotkeys, `logbook --toggle` / `--clip`, and reminders.
+import { w } from './words';
 import { activeApp, idleSeconds, isDesktop, notify, onTrayAction, platformInfo, quitApp, setHotkeys, setTrayState, takeStartupToggle } from './platform';
 import { getSettings, setSettings, subscribeSettings, type TrackingMode } from './settings';
 import { getClips, saveClip, subscribeClips } from './clips';
@@ -38,6 +39,7 @@ function pushTray() {
   const s = getSettings();
   const taskId = tr.template.taskId;
   void setTrayState({
+    labels: Object.fromEntries((['startTracking', 'stopTracking', 'notTracking', 'autoTracking', 'workingOn', 'task', 'noTask', 'openApp', 'quitApp', 'clipThat', 'addMarker'] as const).map((k) => [k, w(k)])),
     logged_in: loggedInAndReady(),
     running: !!tr.running,
     category: tr.template.category,
@@ -125,7 +127,7 @@ async function checkReminders() {
       if (now - workAppSince >= s.remindTimerOffMinutes * MIN && now - lastTimerOffNudge > 30 * MIN) {
         lastTimerOffNudge = now;
         const how = wayland ? 'click the Logbook tray icon → Start tracking' : `press ${hotkeyLabel(s.hotkey, os)} or use the tray icon`;
-        void notify('Your timer is off', `You've been in ${(app ?? '').split(' ')[0]} for ${s.remindTimerOffMinutes} min without tracking. To start ${catInfo(cat).label.toLowerCase()} time, ${how}.`);
+        void notify(w('timerOff'), `You've been in ${(app ?? '').split(' ')[0]} for ${s.remindTimerOffMinutes} min without tracking. To start ${catInfo(cat).label.toLowerCase()} time, ${how}.`);
       }
     } else {
       workAppSince = null;
@@ -139,7 +141,7 @@ async function checkReminders() {
     lastRunningAt = now;
     breakAnchor ??= tr.running.start;
     if (s.breakReminder && now - breakAnchor >= s.breakMinutes * MIN) {
-      void notify('Time for a break', `You've been working for ${dur(now - breakAnchor)} straight. Stand up and stretch for a few minutes.`);
+      void notify(w('breakTime'), `You've been working for ${dur(now - breakAnchor)} straight. Stand up and stretch for a few minutes.`);
       breakAnchor = now;
     }
   } else if (now - lastRunningAt > 5 * MIN) {

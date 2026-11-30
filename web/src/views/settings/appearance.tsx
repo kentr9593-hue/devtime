@@ -25,6 +25,9 @@ export function Appearance() {
     <>
     <Tools />
     <Panel title="Appearance">
+      <Row k="Pirate wording" sub="Arr. Swaps the main words (Tasks become Quests, and so on).">
+        <OnOff value={s.pirate} onChange={(pirate) => setSettings({ pirate })} />
+      </Row>
       <Row k="Theme">
         <Seg
           value={s.theme}

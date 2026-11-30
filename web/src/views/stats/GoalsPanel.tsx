@@ -1,4 +1,5 @@
 // Stats → Goals: the weekly hours goal plus your own day/week/month goals for this project.
+import { w } from '../../words';
 import { Plus, Target, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { goalLabel, useGoals } from '../../goals';
@@ -57,7 +58,7 @@ export function GoalsPanel({ now }: { now: number }) {
   return (
     <Panel
       icon={<Target size={18} />}
-      title="Goals"
+      title={w('goals')}
       right={<NumField value={Math.round(weeklyMin / 60)} unit="h / week" min={0} max={168} onChange={(h) => updateMe({ weekly_goal_min: h * 60 })} />}
     >
       <GoalRow label={weeklyMin > 0 ? `${dur(weeklyMin * 60_000)} a week` : 'No weekly goal'} done={weekly.done} target={weekly.target} />

@@ -39,6 +39,9 @@ pub(crate) struct Opt {
 }
 #[derive(Deserialize, Clone, PartialEq)]
 pub(crate) struct TrayState {
+    /// The menu's words from the app (pirate wording changes them).
+    #[serde(default)]
+    labels: std::collections::HashMap<String, String>,
     logged_in: bool,
     running: bool,
     category: String,
@@ -62,30 +65,32 @@ pub(crate) const IDLE_CHOICES: &[u32] = &[2, 5, 10, 15, 30];
 
 pub(crate) fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
-    let status = MenuItem::with_id(app, "status", "Not tracking", false, None::<&str>)?;
+    // The app's word for a menu entry, or the plain English one.
+    let word = |key: &str, plain: &str| st.and_then(|s| s.labels.get(key).cloned()).unwrap_or_else(|| plain.to_string());
+    let status = MenuItem::with_id(app, "status", word("notTracking", "Not tracking"), false, None::<&str>)?;
     menu.append(&status)?;
     *STATUS_ITEM.lock().unwrap() = Some(status);
 
     if let Some(st) = st.filter(|s| s.logged_in) {
-        let label = if st.running { "Stop tracking" } else { "Start tracking" };
+        let label = if st.running { word("stopTracking", "Stop tracking") } else { word("startTracking", "Start tracking") };
         menu.append(&MenuItem::with_id(app, "toggle", label, true, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
 
-        let cats = Submenu::with_id(app, "cats", "Working on", true)?;
+        let cats = Submenu::with_id(app, "cats", word("workingOn", "Working on"), true)?;
         for c in &st.categories {
             cats.append(&CheckMenuItem::with_id(app, format!("cat:{}", c.id), &c.label, true, c.id == st.category, None::<&str>)?)?;
         }
         menu.append(&cats)?;
 
-        let tasks = Submenu::with_id(app, "tasks", "Task", true)?;
-        tasks.append(&CheckMenuItem::with_id(app, "task:", "No task", true, st.task_id.is_none(), None::<&str>)?)?;
+        let tasks = Submenu::with_id(app, "tasks", word("task", "Task"), true)?;
+        tasks.append(&CheckMenuItem::with_id(app, "task:", word("noTask", "No task"), true, st.task_id.is_none(), None::<&str>)?)?;
         for t in &st.tasks {
             let on = st.task_id.as_deref() == Some(t.id.as_str());
             tasks.append(&CheckMenuItem::with_id(app, format!("task:{}", t.id), &t.label, true, on, None::<&str>)?)?;
         }
         menu.append(&tasks)?;
 
-        let auto = Submenu::with_id(app, "auto", "Auto tracking", true)?;
+        let auto = Submenu::with_id(app, "auto", word("autoTracking", "Auto tracking"), true)?;
         for (id, label) in [("manual", "Off"), ("idle", "Idle"), ("focus", "Focus app")] {
             auto.append(&CheckMenuItem::with_id(app, format!("mode:{id}"), label, true, st.mode == id, None::<&str>)?)?;
         }
@@ -106,8 +111,8 @@ pub(crate) fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Resu
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "show", "Open Logbook", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "Quit Logbook", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "show", word("openApp", "Open Logbook"), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", word("quitApp", "Quit Logbook"), true, None::<&str>)?)?;
     Ok(menu)
 }
 

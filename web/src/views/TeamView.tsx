@@ -1,3 +1,4 @@
+import { w } from '../words';
 import { FolderKanban, Medal, Plus, Radio, Trash2, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { leaderboard } from '../insights';
@@ -26,7 +27,7 @@ export function TeamView() {
   return (
     <div className="grid">
       <div className="stack">
-        <Panel icon={<Radio size={18} />} title="Working right now">
+        <Panel icon={<Radio size={18} />} title={w('workingNow')}>
           {st.live.length === 0 && <Empty>Nobody is tracking time right now.</Empty>}
           {st.live.map((s) => (
             <div className="live" key={s.id}>
@@ -90,7 +91,7 @@ export function TeamView() {
         </Panel>
       </div>
 
-      <Panel icon={<FolderKanban size={18} />} title="Projects">
+      <Panel icon={<FolderKanban size={18} />} title={w('projects')}>
         <p className="desc">Each game (or anything else) gets its own project with its own tasks and people.</p>
         <div className="list">
           {st.projects.map((p) => (
@@ -158,7 +159,7 @@ function Leaderboard({ now }: { now: number }) {
   return (
     <Panel
       icon={<Medal size={18} />}
-      title="This week's goals"
+      title={w('weekGoals')}
       right={
         <button className="btn ghost small" onClick={() => setSettings({ showLeaderboard: false })} title="Hide (Settings → Tracking turns it back on)">
           Hide

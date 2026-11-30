@@ -1,3 +1,4 @@
+import { w } from '../words';
 import { Gauge, ListTodo, Pencil, Play, Plus, Square, Timer, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { isDesktop } from '../platform';
@@ -46,9 +47,9 @@ export function TimerView() {
   return (
     <div className="grid">
       <div className="stack">
-        <Panel icon={<Timer size={18} />} title="Timer" right={<span className="chip">{status}</span>}>
+        <Panel icon={<Timer size={18} />} title={w('timer')} right={<span className="chip">{status}</span>}>
           <div className="timer-face">
-            <button className={`bigbtn ${running ? 'stop' : ''}`} onClick={toggle} aria-label={running ? 'Stop' : 'Start'}>
+            <button className={`bigbtn ${running ? 'stop' : ''}`} onClick={toggle} aria-label={w(running ? 'stop' : 'start')} title={w(running ? 'stopTracking' : 'startTracking')}>
               {running ? <Square size={28} fill="currentColor" /> : <Play size={30} fill="currentColor" style={{ marginLeft: 4 }} />}
             </button>
             <div>
@@ -92,7 +93,7 @@ export function TimerView() {
 
         <Panel
           icon={<Zap size={18} />}
-          title="Auto tracking"
+          title={w('autoTracking')}
           right={
             <Seg<TrackingMode>
               value={s.mode}

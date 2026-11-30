@@ -1,4 +1,5 @@
 // The shareable stats card: a PNG of your week, month or year, drawn with the browser's canvas.
+import { w } from './words';
 import { catColor, catInfo, dur, type Category } from './util';
 
 export interface CardData {
@@ -70,7 +71,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, data: CardData, format: 
   y += 190;
   text(dur(data.total_ms), pad, y, 170, c.accent, 800);
   y += 60;
-  text('tracked', pad, y, 38, c.dim, 500);
+  text(w('tracked'), pad, y, 38, c.dim, 500);
   y += 70;
 
   // category bar

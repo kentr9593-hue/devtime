@@ -1,4 +1,5 @@
 // Burnout warnings for whoever is logged in: the current list, and a notification at most once per rule per day.
+import { w as word } from './words';
 import { BURNOUT_DEFAULTS, checkBurnout } from './burnout';
 import { notify } from './platform';
 import { getSettings } from './settings';
@@ -32,7 +33,7 @@ export function checkBurnoutNotify(now = Date.now()) {
     if (sent[key]) continue;
     sent[key] = now;
     dirty = true;
-    void notify('Take care', w.message);
+    void notify(word('takeCare'), w.message);
   }
   for (const [k, t] of Object.entries(sent)) {
     if (now - t > 8 * 86_400_000) {
