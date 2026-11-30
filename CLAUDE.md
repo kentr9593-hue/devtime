@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - The maintainer is on Arch Linux with Hyprland. Give terminal commands for that setup, as **one copy-paste block** (chain steps with `&&` instead of splitting them across several blocks).
 - **Git:** commit and push to `main` on GitHub when a change is finished and working (it builds and the tests pass). Write clear commit messages: a short summary line, then a body that explains what changed and why when that isn't obvious.
 - **Releases:** run `bash scripts/release.sh` only when the maintainer says "release it". Pushing to `main` doesn't publish anything; GitHub Actions builds the Mac/Linux/Windows apps only for a version tag, which `release.sh` creates.
-- **Rename in progress:** the app is being renamed from Devtime to Logbook. Use "Logbook" in new user-facing text. Many identifiers still say "devtime": crate names, `devtime_server`, the `dev.robertkent.devtime` bundle id, `devtime.*` localStorage keys, the Unity package `com.devtime.bridge`, the `devtime-update` script and the GitHub repo URL. Don't rename those on the side. Changing any of them affects installed apps and saved data, so plan it as its own change with the maintainer.
+- **The app is called Logbook** (formerly Devtime). Use "Logbook" in anything a person sees. Kept as "devtime" on purpose, because installed apps and saved data depend on them: the bundle id `dev.robertkent.devtime`, `devtime.*` localStorage keys, `devtime.db` and `devtime-…db` backups, `DEVTIME_*` env vars, Cargo package/crate names, the Unity package `com.devtime.bridge` and its class names, the `~/devtime` folder, and the GitHub repo (until the maintainer renames it; code already tries `logbook` first). The program is `logbook`; `devtime` is a link to it.
 - Never read `server/src/lib.rs` whole. Search it (grep) or read only the lines you need.
 - Subagents: use `model: haiku` for web-fetch (reading pages) and `model: sonnet` for code reviews, unless the maintainer asks for a stronger review.
 
@@ -30,6 +30,7 @@ cargo test                       # all Rust tests (server integration tests + un
 cargo test -p devtime-server --test events          # one integration test file
 cargo test -p devtime-server restore_while_clients  # one test by name
 cargo test -p devtime <name>     # src-tauri unit tests (scan, clips, unity, timelapse, capture, update); server/src/backup.rs and discord.rs/steam.rs also have unit tests
+bash scripts/test-install.sh     # installer test in a throwaway HOME
 npm --prefix web test            # web unit tests (vitest): insights, burnout, goals, Wrapped cards, card layout, Stats panels
 (cd web && npx vitest run src/insights.test.ts)   # one web test file
 ```
@@ -58,6 +59,9 @@ There is no JS linter; `npm run web` (which runs `tsc --noEmit`) is the type che
 - `store.ts`: auth, server data, 5 s polling against `/api/rev`, and an **offline outbox** (session upserts/deletes queued in localStorage, flushed before each refresh). Session edits must go through the outbox path so they survive offline.
 - `platform.ts`: the only place that calls Tauri `invoke`; every function falls back gracefully when `isDesktop` is false (plain browser). Keep that contract. `window.__devtimeFake` lets browser tests fake idle/focus.
 - `settings.ts`: per-device settings in localStorage (`devtime.settings`), not synced to the server.
+- Presets: `presets.ts` (pure tables; server copy in `projects.rs`), `presetApply.ts`; category names live on the shared `CATEGORIES` list. `words.ts` is pirate wording.
+- Markers/screen time are desktop-only and local: `src-tauri/src/obs.rs` (obs-websocket v5), `recordings.rs`, `screentime.rs`; web side `markers.ts`, `chapters.ts`, `screentime.ts`. Neither may be sent to the host or put in bug reports.
+- `scripts/install.sh` on `main` is run by installed apps: it must keep working with the newest published release.
 - `tracker.ts`: the timer/idle/auto-category logic. Views live in `web/src/views/`; each Settings page is its own file in `web/src/views/settings/` (shared bits in `shared.tsx`).
 - Goals/streaks/leaderboard (`insights.ts`) and burnout warnings (`burnout.ts` rules, `burnoutWatch.ts` notifications) are computed client-side from the downloaded 120 days; only Wrapped asks the server (`wrapped.ts`). New endpoints are called through `optionalApi` (null on 404/405) so older hosts just hide the feature. Burnout data must never leave the app. The stats card is drawn with canvas in `card.ts`.
 - The offline outbox tags each change with its owner (`<server>|<user id>`) and only uploads it as that account to that server; 4xx refusals go to `state.rejected` (shown in the UI), not the bin.

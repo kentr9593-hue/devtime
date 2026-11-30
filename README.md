@@ -1,6 +1,8 @@
-# Devtime
+# Logbook
 
-A time tracker for making games. It tracks how long you spend on **code, art, audio, design, testing and planning**, what you worked on (your notes, plus your GitHub commits), shared task lists, stats, and who on your team is working right now.
+**Devtime is now Logbook.** If you already have Devtime, just update: your tracked time, settings and login carry over, the old app is removed, and the `devtime` and `devtime-update` commands (and your keybinds) keep working.
+
+A time tracker for people who make or study things on a computer. It started for game dev (**code, art, audio, design, testing and planning**) and has presets for video recording, school and gaming. It records what you worked on (your notes, plus your GitHub commits), shared task lists, stats, and who on your team is working right now.
 
 Everything stays on your own computers. One computer is the **host** and keeps the data; everyone else connects to it over Tailscale (free). There are no servers to rent and no accounts on any website.
 
@@ -40,14 +42,14 @@ This one command downloads the finished app, installs it, and opens it. It works
 **Paste this and press Enter:**
 
 ```
-curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash
+{ curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/logbook/main/scripts/install.sh || curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh; } | bash
 ```
 
 - It takes under a minute. On Linux it may ask for your password once to install a few system libraries the app uses.
 - **Already have an older version (zip or built from source)?** Just run the command above. It replaces the app. Your tracked time isn't stored with the app, so nothing is lost.
-- When it says **Done!**, Devtime opens. Go to [First launch](#5-first-launch).
+- When it says **Done!**, Logbook opens. Go to [First launch](#5-first-launch).
 
-The step-by-step instructions further down **build Devtime from its source code** instead, which takes 10–20 minutes the first time. You only need them if you want to change the code yourself, or if the command above can't find a download for your computer (it then builds from source on its own).
+The step-by-step instructions further down **build Logbook from its source code** instead, which takes 10–20 minutes the first time. You only need them if you want to change the code yourself, or if the command above can't find a download for your computer (it then builds from source on its own).
 
 ---
 
@@ -55,16 +57,16 @@ The step-by-step instructions further down **build Devtime from its source code*
 
 **Step 1: Open PowerShell.** Press the Windows key, type `PowerShell`, and press Enter. (You don't need "Run as administrator".)
 
-**Step 2: Paste this and press Enter.** It downloads the newest Devtime installer and opens it.
+**Step 2: Paste this and press Enter.** It downloads the newest Logbook installer and opens it.
 
 ```
-irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\Devtime-setup.exe"; Start-Process "$env:TEMP\Devtime-setup.exe"
+$f="$env:TEMP\Logbook-setup.exe"; try { irm https://github.com/kentr9593-hue/logbook/releases/latest/download/Logbook-setup.exe -OutFile $f -ErrorAction Stop } catch { irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Logbook-setup.exe -OutFile $f }; Start-Process $f
 ```
 
-**Step 3:** Click through the installer (**Next** → **Install** → **Finish**). Devtime opens, and its icon appears in the taskbar tray (click the **^** arrow next to the clock if you don't see it).
+**Step 3:** Click through the installer (**Next** → **Install** → **Finish**). Logbook opens, and its icon appears in the taskbar tray (click the **^** arrow next to the clock if you don't see it).
 
 - If Windows shows **"Windows protected your PC"**, click **More info** → **Run anyway**. It shows that because the app isn't signed with a paid Microsoft certificate.
-- You can also download `Devtime-setup.exe` by hand from https://github.com/kentr9593-hue/devtime/releases and double-click it.
+- You can also download `Logbook-setup.exe` by hand from https://github.com/kentr9593-hue/devtime/releases and double-click it.
 
 Then go to [First launch](#5-first-launch).
 
@@ -90,13 +92,13 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && sourc
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && \. "$HOME/.nvm/nvm.sh" && nvm install --lts && node -v
 ```
 
-**Step 4: Download Devtime.** (If you have an old `devtime` folder from a zip, this first moves it to `devtime-old`.)
+**Step 4: Download Logbook.** (If you have an old `devtime` folder from a zip, this first moves it to `devtime-old`.)
 
 ```
-cd ~ && { [ -d ~/devtime ] && [ ! -d ~/devtime/.git ] && mv ~/devtime ~/devtime-old; true; } && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime && ls
+cd ~ && { [ -d ~/devtime ] && [ ! -d ~/devtime/.git ] && mv ~/devtime ~/devtime-old; true; } && { git clone https://github.com/kentr9593-hue/logbook.git devtime || git clone https://github.com/kentr9593-hue/devtime.git; } && cd ~/devtime && ls
 ```
 
-**Step 5: Build and install it.** This takes 5–10 minutes the first time, and Devtime opens when it's done.
+**Step 5: Build and install it.** This takes 5–10 minutes the first time, and Logbook opens when it's done.
 
 ```
 bash ~/devtime/scripts/install.sh --source
@@ -134,13 +136,13 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && sourc
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && \. "$HOME/.nvm/nvm.sh" && nvm install --lts && node -v
 ```
 
-**Step 4: Download Devtime.**
+**Step 4: Download Logbook.**
 
 ```
-cd ~ && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime && ls
+cd ~ && { git clone https://github.com/kentr9593-hue/logbook.git devtime || git clone https://github.com/kentr9593-hue/devtime.git; } && cd ~/devtime && ls
 ```
 
-**Step 5: Build and install it.** It shows up in your app launcher as **Devtime**, and you can also start it by typing `devtime`.
+**Step 5: Build and install it.** It shows up in your app launcher as **Logbook**, and you can also start it by typing `logbook`.
 
 ```
 bash ~/devtime/scripts/install.sh --source
@@ -170,10 +172,10 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && sourc
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && \. "$HOME/.nvm/nvm.sh" && nvm install --lts && node -v
 ```
 
-**Step 4: Download Devtime.**
+**Step 4: Download Logbook.**
 
 ```
-cd ~ && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime && ls
+cd ~ && { git clone https://github.com/kentr9593-hue/logbook.git devtime || git clone https://github.com/kentr9593-hue/devtime.git; } && cd ~/devtime && ls
 ```
 
 **Step 5: Build and install it.**
@@ -204,10 +206,10 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && sourc
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && \. "$HOME/.nvm/nvm.sh" && nvm install --lts && node -v
 ```
 
-**Step 4: Download Devtime.**
+**Step 4: Download Logbook.**
 
 ```
-cd ~ && git clone https://github.com/kentr9593-hue/devtime.git && cd ~/devtime && ls
+cd ~ && { git clone https://github.com/kentr9593-hue/logbook.git devtime || git clone https://github.com/kentr9593-hue/devtime.git; } && cd ~/devtime && ls
 ```
 
 **Step 5: Build and install it.**
@@ -222,7 +224,7 @@ bash ~/devtime/scripts/install.sh --source
 
 ## 5. First launch
 
-When Devtime opens, it asks where your data should live:
+When Logbook opens, it asks where your data should live:
 
 - **This computer hosts**: pick this on the computer that keeps everyone's data (Bob's). Then click **Sign up** and make an account (passwords need at least 8 characters). The first account becomes the admin.
   - Mac: if it asks to "accept incoming network connections", click **Allow**. Windows: if the firewall asks, click **Allow access**. That's what lets your friends connect.
@@ -232,15 +234,15 @@ After a friend signs up, the host adds them: **Team & projects** (people icon) �
 
 **Closing sign-ups.** Once everyone has an account, the admin can turn off **Settings → Server → New accounts** so nobody else can sign up. Turn it on again for a minute when a new teammate joins.
 
-> No install at all? Anyone can also open the host's address in a web browser, including on a phone (with Tailscale on it), and use Devtime there. The browser version only has manual start/stop; auto tracking needs the desktop app.
+> No install at all? Anyone can also open the host's address in a web browser, including on a phone (with Tailscale on it), and use Logbook there. The browser version only has manual start/stop; auto tracking needs the desktop app.
 
-**If something extra is needed.** When Devtime needs another program to work on your computer (for example Tailscale, or a notification service on Hyprland), the Settings page shows a **Needs …** box. It says what the program does, links to its official page, and gives the install command for your system with a **Copy** button.
+**If something extra is needed.** When Logbook needs another program to work on your computer (for example Tailscale, or a notification service on Hyprland), the Settings page shows a **Needs …** box. It says what the program does, links to its official page, and gives the install command for your system with a **Copy** button.
 
 ---
 
 ## 6. Connecting with friends: Tailscale
 
-Tailscale is a free app (from the company Tailscale, https://tailscale.com) that links your computers together securely, even in different houses. There's no router setup. Install it on **every** computer that uses Devtime and sign in with the same kind of account (Google, GitHub, etc.). Devtime's **Settings → Server** page also shows the right command for your computer.
+Tailscale is a free app (from the company Tailscale, https://tailscale.com) that links your computers together securely, even in different houses. There's no router setup. Install it on **every** computer that uses Logbook and sign in with the same kind of account (Google, GitHub, etc.). Logbook's **Settings → Server** page also shows the right command for your computer.
 
 **Mac:** download it from https://tailscale.com/download/mac, open it, and sign in from the menu bar icon.
 
@@ -272,46 +274,46 @@ On Linux the last command prints a link. Open it in your browser to sign in. On 
 
 ## 7. Updating
 
-**The easy way:** when a new version is out, Devtime shows a notification and an **Update to …** button in its bottom bar (also in **Settings → About**). Click it. Devtime closes and reopens on the new version a few seconds later, and a running timer keeps going. On Windows, the installer opens; click through it.
+**The easy way:** when a new version is out, Logbook shows a notification and an **Update to …** button in its bottom bar (also in **Settings → About**). Click it. Logbook closes and reopens on the new version a few seconds later, and a running timer keeps going. On Windows, the installer opens; click through it.
 
-Updates come from the newest release on GitHub, and Devtime checks each download against the release's checksum list before installing it, so a damaged or changed download is never installed.
+Updates come from the newest release on GitHub, and Logbook checks each download against the release's checksum list before installing it, so a damaged or changed download is never installed.
 
 If the button doesn't work, update by hand:
 
 **Mac and Linux:** open Terminal and run:
 
 ```
-devtime-update
+logbook-update
 ```
 
 If it says `command not found` (for example, right after the first install), use the full version instead:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash
+{ curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/logbook/main/scripts/install.sh || curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh; } | bash
 ```
 
 **Windows:** open PowerShell and run the install command again:
 
 ```
-irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Devtime-setup.exe -OutFile "$env:TEMP\Devtime-setup.exe"; Start-Process "$env:TEMP\Devtime-setup.exe"
+$f="$env:TEMP\Logbook-setup.exe"; try { irm https://github.com/kentr9593-hue/logbook/releases/latest/download/Logbook-setup.exe -OutFile $f -ErrorAction Stop } catch { irm https://github.com/kentr9593-hue/devtime/releases/latest/download/Logbook-setup.exe -OutFile $f }; Start-Process $f
 ```
 
-The update command is also in Devtime under **Settings → About**, with a **Copy** button. It downloads the newest version and reopens Devtime, usually in a few seconds. Your tracked time, tasks and settings are kept; they're stored separately from the app. If you're the host, everyone else syncs again as soon as your Devtime reopens.
+The update command is also in Logbook under **Settings → About**, with a **Copy** button. It downloads the newest version and reopens Logbook, usually in a few seconds. Your tracked time, tasks and settings are kept; they're stored separately from the app. If you're the host, everyone else syncs again as soon as your Logbook reopens.
 
 ---
 
 ## 8. How to use it
 
 ### The menu bar / tray icon
-Click the Devtime icon in the menu bar (Mac) or system tray (Linux, Windows). From there you can:
+Click the Logbook icon in the menu bar (Mac) or system tray (Linux, Windows). From there you can:
 - See what's running (the top line, e.g. `● 0:42:13 Code`)
 - **Start / Stop tracking**
 - **Working on**: switch category (Code, Art…). If the timer is running, your time from that moment counts as the new category.
 - **Task**: switch which task the time goes to
 - **Auto tracking**: change mode (Off / Idle / Focus app), turn **Switch category by app** on or off, and set the idle timeout
-- **Open Devtime** / **Quit Devtime**
+- **Open Logbook** / **Quit Logbook**
 
-On Mac, the running time also shows next to the icon (`0:42:13 Code`). Closing the window doesn't stop tracking; the app keeps running in the menu bar. Use **Quit Devtime** to fully close it (that also stops the timer).
+On Mac, the running time also shows next to the icon (`0:42:13 Code`). Closing the window doesn't stop tracking; the app keeps running in the menu bar. Use **Quit Logbook** to fully close it (that also stops the timer).
 
 ### Auto tracking modes
 | Mode | What it does |
@@ -327,17 +329,17 @@ On Mac, the running time also shows next to the icon (`0:42:13 Code`). Closing t
 - Starting the timer while you're in a listed app starts it in that app's category.
 
 **More automatic options** (Settings → Tracking, desktop app):
-- **Switch project by window:** when a work app's window title names one of your projects, Devtime switches to it. For example, VS Code showing `MiningLaser.cs - Asteroid-Miner` switches to Asteroid Miner. It matches the project's name, its folder's name, and any extra words you add, ignoring spaces, dashes and capitals. A running session is split so each part counts for the right project. It uses the same **Switch after** delay. Browser tabs never count.
+- **Switch project by window:** when a work app's window title names one of your projects, Logbook switches to it. For example, VS Code showing `MiningLaser.cs - Asteroid-Miner` switches to Asteroid Miner. It matches the project's name, its folder's name, and any extra words you add, ignoring spaces, dashes and capitals. A running session is split so each part counts for the right project. It uses the same **Switch after** delay. Browser tabs never count.
 - **Task from git branch:** when you check out a branch like `feature/mining-laser` or `12-mining-laser`, the task "Mining laser" is picked. Branches like `main` leave your task alone, and picking a task yourself sticks until you switch branches.
 - **Note open scenes and files:** each session in the Devlog lists the scenes and files you had open in work apps, like `SampleScene (scene), MiningLaser.cs, ship.aseprite`. They come from window titles only, and the AI summary uses them too.
 
 Both need to know where each project lives: **Settings → Projects** has a folder box per project (for example `~/Asteroid-Miner`). It shows whether the folder was found and which branch is checked out, plus an optional box for extra window words. These settings are per computer.
 
-If the computer goes to sleep or Devtime is closed while tracking, the session ends at the last moment Devtime saw you.
+If the computer goes to sleep or Logbook is closed while tracking, the session ends at the last moment Logbook saw you.
 
 ### More features
 - **Start/stop hotkey:** `Cmd + Option + Shift + T` (Mac) or `Ctrl + Alt + Shift + T` (Windows, Linux X11). You can change it in **Settings → Tracking → Desktop**. On Hyprland and other Wayland desktops, see [Hyprland setup](#11-hyprland-setup).
-- **Open at login:** **Settings → Tracking → Desktop**. Devtime starts hidden in the menu bar. (Hyprland: see [Hyprland setup](#11-hyprland-setup).)
+- **Open at login:** **Settings → Tracking → Desktop**. Logbook starts hidden in the menu bar. (Hyprland: see [Hyprland setup](#11-hyprland-setup).)
 - **Reminders:** a notification if you've been working in Unity/Aseprite/etc. for 5 minutes without the timer running, and a break nudge after 90 minutes straight. You can change both or turn them off in **Settings → Tracking → Reminders**.
 - **Tasks** (checklist icon): to do / in progress / done, each with a number like **#12**, with time per task and optional estimates (click the time on a card to set one, like `4h` or `90m`). Typing `~3h` at the end of a new task sets its estimate. **Import list** adds many tasks at once; see the next section.
 - **Devlog** (clock icon): every session with notes, commits and the files you had open. **CSV** exports it. **Weekly** writes up the week (hours, finished tasks, what got built, files you worked in) as Markdown you can copy or save. With an Anthropic key set, **Rewrite with AI** turns it into a friendlier devlog post. Switch to **Timeline** to see each day as a bar per person. On your own row you can:
@@ -349,22 +351,22 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
   - **Best hours:** which weekdays and times of day you get the most done, from the last 8 weeks
 - **Milestones** (Tasks page): group tasks into goals like "Vertical slice", each with an optional due date. Every milestone shows a progress bar (tasks done, time spent vs. estimates, days left). Click one to see only its tasks, and pick a task's milestone from the small menu on its card. In an imported list, a heading like `## Milestone: Vertical slice` puts the tasks under it into that milestone.
 - **Pomodoro** (Settings → Tracking, off by default): work in focus blocks (25 min) with breaks (5 min, and a 15-minute break after every 4th block; all adjustable). The Timer page and tray show a 🍅/☕ countdown with a **Break now / Skip break** button, and you get a notification at each switch. With **Pause the timer during breaks** on, breaks don't count as work time and the timer starts again by itself.
-- **Discord** (Settings → Discord, set up by the project owner): posts to a Discord channel when someone starts working and when they stop (with their time per category), plus a daily summary at an hour you pick. Short breaks and switching categories don't count as stopping. The host computer sends these, so it has to be on. To get the webhook link, right-click your channel in Discord → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**, then paste it in Devtime and click **Send test**.
+- **Discord** (Settings → Discord, set up by the project owner): posts to a Discord channel when someone starts working and when they stop (with their time per category), plus a daily summary at an hour you pick. Short breaks and switching categories don't count as stopping. The host computer sends these, so it has to be on. To get the webhook link, right-click your channel in Discord → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**, then paste it in Logbook and click **Send test**.
 - **Team & projects** (people icon): who's working right now, project members, and multiple projects.
 - **Settings → Appearance:** dark/light, accent color, timer font, size.
-- **Timelapse** (Settings → Tracking, off by default): a screenshot every 60 seconds (you choose) while the timer runs and a work app is in front, never in a browser or while you're away. Each day becomes a short video with **Make video**. The bottom bar shows **● Timelapse** while it's taking screenshots, and everything stays on your computer. It needs `grim` (Hyprland/Sway) or `scrot` (X11) for screenshots and `ffmpeg` for videos; Devtime shows the install command if one is missing. On a Mac, allow Screen Recording for Devtime when asked. Each day can also become a **vertical (9:16) video** for Shorts, Reels and TikTok: **Make vertical** next to the day. **Blurred background** (the default) shows the whole screen in the middle over a blurred copy of itself; **Crop** cuts out the middle of the screen instead.
-- **TODO comments become tasks** (Settings → Projects, on by default once the project's folder is set): `// TODO: tune laser overheating`, `FIXME`, `HACK` and `BUG` comments in your code show up as tasks with their file and line (FIXME and BUG under Testing). Delete the comment and the task is marked done. It checks every 3 minutes, or click **Scan now**. A TODO task you delete in Devtime isn't added back.
+- **Timelapse** (Settings → Tracking, off by default): a screenshot every 60 seconds (you choose) while the timer runs and a work app is in front, never in a browser or while you're away. Each day becomes a short video with **Make video**. The bottom bar shows **● Timelapse** while it's taking screenshots, and everything stays on your computer. It needs `grim` (Hyprland/Sway) or `scrot` (X11) for screenshots and `ffmpeg` for videos; Logbook shows the install command if one is missing. On a Mac, allow Screen Recording for Logbook when asked. Each day can also become a **vertical (9:16) video** for Shorts, Reels and TikTok: **Make vertical** next to the day. **Blurred background** (the default) shows the whole screen in the middle over a blurred copy of itself; **Crop** cuts out the middle of the screen instead.
+- **TODO comments become tasks** (Settings → Projects, on by default once the project's folder is set): `// TODO: tune laser overheating`, `FIXME`, `HACK` and `BUG` comments in your code show up as tasks with their file and line (FIXME and BUG under Testing). Delete the comment and the task is marked done. It checks every 3 minutes, or click **Scan now**. A TODO task you delete in Logbook isn't added back.
 - **Patch notes** (Devlog → **Patch notes**): finished tasks since a date (optionally one milestone, optionally with commits), grouped into New & improved / Fixes / Design & balance / Art & audio, formatted for **Steam** (BBCode), **itch.io / GitHub** (Markdown) or plain text. With an Anthropic key set, **Make it player-friendly** rewrites them for players.
 - **Time per branch and per commit:** sessions remember the git branch you were on (Stats → **By branch**), and commit lists in the devlog show how long each commit took, like `• Add laser VFX #6 (35m)`.
 - **Art export reminders:** Settings → Projects lists `.aseprite` / `.psd` / `.kra` / `.blend` files that changed after their newest exported `.png` / `.gif` / `.fbx` (matched by name, e.g. `ship_idle.aseprite` → `ship_idle_sheet.png`). While you track Art, you get a notification when a file you just edited needs re-exporting.
-- **Report a bug** (🐞 button at the top of the window): describe what went wrong. Devtime attaches the app version, your system, which features are on, and recent errors (never passwords, tokens or keys) and sends it to the host. The host's admin sees everyone's reports in **Settings → Bug reports**, where **Copy for Claude** copies a report ready to paste into a chat to get it fixed. If the project has Discord set up, a 🐞 message is posted there too.
+- **Report a bug** (🐞 button at the top of the window): describe what went wrong. Logbook attaches the app version, your system, which features are on, and recent errors (never passwords, tokens or keys) and sends it to the host. The host's admin sees everyone's reports in **Settings → Bug reports**, where **Copy for Claude** copies a report ready to paste into a chat to get it fixed. If the project has Discord set up, a 🐞 message is posted there too.
 - **Ship-date forecast** (Tasks → milestone cards, Stats → **Milestones: burn-up**): from how many tasks got finished in the last 2 weeks, each milestone shows "On pace for Dec 11" (red when that's after its due date) and how many tasks were added since it started. The burn-up chart shows scope (dashed line) against done (filled), so scope creep is easy to spot.
 - **Game jam mode** (Timer → **Start a game jam**): pick 48 hours, 72 hours, a week or an end time. You get a big countdown, a box for the theme, how much time the team has put in, and notifications at 24h, 6h, 1h and 15 minutes left. **Summary** makes a Markdown write-up (time per person and category, tasks done) for your jam page or devlog.
 - **Design doc progress** (Stats → **Design doc**): reads the Obsidian notes in the project folder that have `status:` in their frontmatter (like `status: draft`), the same field the Design Status base uses. Shows how many pages are done, progress per `type:` (mechanic, world…), the word count and recently edited pages. Templates are skipped.
-- **Discord bug reports → tasks** (Settings → Discord, project owner): every new message in a channel you pick (like #bug-reports), including playtesters' F8 reports from the game, becomes a Testing task marked **From Discord**. 👍 reactions show as votes on the task, and finishing the task makes Devtime reply "✅ Fixed (task #8)" to the report. It needs a free Discord bot; the steps are in Devtime with links. Replies to a report don't make new tasks.
+- **Discord bug reports → tasks** (Settings → Discord, project owner): every new message in a channel you pick (like #bug-reports), including playtesters' F8 reports from the game, becomes a Testing task marked **From Discord**. 👍 reactions show as votes on the task, and finishing the task makes Logbook reply "✅ Fixed (task #8)" to the report. It needs a free Discord bot; the steps are in Logbook with links. Replies to a report don't make new tasks.
 - **Unity:** a Unity package makes play mode count as Testing and records compile/reload waits, builds, console errors, and the scenes and assets you worked on. It also includes an in-game bug report window for playtesters. See [Unity](#13-unity).
 - **Instant replay clips:** keep the last 30–120 seconds of your screen and save them with a key press, then trim, make a vertical or GIF version, or post to Discord. See [Instant replay clips](#14-instant-replay-clips).
-- **Backups (host only):** the host saves a copy of everyone's data once a day and keeps the last 7. They're in a `backups` folder next to `devtime.db`. **Settings → Server → Backups** has **Back up now**, **Open folder**, and **Restore** for each copy. Before restoring, Devtime saves a copy of the current data, so you can undo a restore by restoring that copy. Everyone's Devtime picks up the restored data within a few seconds.
+- **Backups (host only):** the host saves a copy of everyone's data once a day and keeps the last 7. They're in a `backups` folder next to `devtime.db`. **Settings → Server → Backups** has **Back up now**, **Open folder**, and **Restore** for each copy. Before restoring, Logbook saves a copy of the current data, so you can undo a restore by restoring that copy. Everyone's Logbook picks up the restored data within a few seconds.
 
 ---
 
@@ -376,7 +378,7 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 
 **Team leaderboard** (Team page, with 2 or more people): everyone ranked by **how much of their own weekly goal** they've done this week. It doesn't show hours, so working the most doesn't win by itself; someone with a 5-hour goal who did 5 hours beats someone at 30 of 40. People without a weekly goal are listed at the bottom as "no goal set". Hide it with **Hide**, or **Settings → Tracking → Team leaderboard**.
 
-**Wrapped** (Stats → **🎁 Wrapped…**): your year as a set of cards: total time, top category, busiest month, your best weekday and hour, longest streak and longest day, top task, tasks finished, Unity builds and play sessions, and the team's year. Use **Next / Back** or the arrow keys. From December 1 to January 31 a banner on Stats opens this year's (close it with **Not now**). You can open this year or any of the four before it. The host adds up the year, so it needs the host to run this version of Devtime.
+**Wrapped** (Stats → **🎁 Wrapped…**): your year as a set of cards: total time, top category, busiest month, your best weekday and hour, longest streak and longest day, top task, tasks finished, Unity builds and play sessions, and the team's year. Use **Next / Back** or the arrow keys. From December 1 to January 31 a banner on Stats opens this year's (close it with **Not now**). You can open this year or any of the four before it. The host adds up the year, so it needs the host to run this version of Logbook.
 
 **Burnout warnings** (on by default). A friendly notification, and a **Take care** note at the top of Stats, when:
 - you've tracked more than **10 hours** today,
@@ -386,24 +388,64 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 
 Each one notifies at most once a day. Change the numbers, turn single warnings off, or turn them all off in **Settings → Tracking → Burnout warnings**. They're worked out on your computer from your own time only: nobody else sees them and they're never sent anywhere (not even in bug reports).
 
-**Sharing a stats card** (Stats → **Share**, or the last Wrapped card): a picture of your **week**, **month** or **year** in your theme colors, **square** (for posts) or **tall** (for stories, Shorts and Reels). Turn **Show my name** off to leave your name out. **Save** puts it in Devtime's `cards` folder (**Open folder** shows it; in a browser it downloads), **Copy image** copies it to paste anywhere, and **Post to Discord** sends it to the project's channel (when the project has Discord set up).
+**Sharing a stats card** (Stats → **Share**, or the last Wrapped card): a picture of your **week**, **month** or **year** in your theme colors, **square** (for posts) or **tall** (for stories, Shorts and Reels). Turn **Show my name** off to leave your name out. **Save** puts it in Logbook's `cards` folder (**Open folder** shows it; in a browser it downloads), **Copy image** copies it to paste anywhere, and **Post to Discord** sends it to the project's channel (when the project has Discord set up).
 
 ### Steam wishlists
 
-If your game has a Steam page, Devtime can show how many people have it on their wishlist (Stats → **Steam wishlists**: the total, how many were added yesterday, and a chart). Steam only gives these numbers to the game's developers, so the project owner sets it up once in **Settings → Steam**:
+If your game has a Steam page, Logbook can show how many people have it on their wishlist (Stats → **Steam wishlists**: the total, how many were added yesterday, and a chart). Steam only gives these numbers to the game's developers, so the project owner sets it up once in **Settings → Steam**:
 
 1. Copy your **app ID**: the number in your game's store address, like `store.steampowered.com/app/`**`480`**`/`. Paste it in **Steam app ID** and click **Save**.
 2. Go to https://partner.steamgames.com/pub/groups/ (Steamworks → **Users & Permissions** → **Manage Groups**) and click **Create Financial API Group**.
-3. Open the new group. Copy its **Web API key**, paste it in **Financial API key**, and click **Save**. Treat it like a password: Devtime keeps it on the host and never shows it again.
+3. Open the new group. Copy its **Web API key**, paste it in **Financial API key**, and click **Save**. Treat it like a password: Logbook keeps it on the host and never shows it again.
 4. Optional but safer: on that group page, limit the key to the host computer's internet address.
 
 The host asks Steam every 30 minutes. Steam updates the numbers once a day (for the day before, in GMT), and the first time it fetches every day since your page went up, so a long history takes a few minutes. The total is approximate: it's every wishlist add minus removals, purchases and gifts. Turn on **In the daily Discord summary** to add a line like `💜 Wishlists: 1,234 (+15 yesterday)` to the daily Discord post.
 
 ---
 
+### Presets
+
+The first time you open Logbook it asks what you'll use it for. A **preset** names the seven categories, adds apps that switch between them, and shows the tools that fit:
+
+| Preset | Categories |
+|---|---|
+| Game dev | Code · Art · Audio · Design · Testing · Planning · Other |
+| Video recording | Scripting · Recording · Editing · Thumbnails · Setup · Publishing · Other |
+| School | Class · Homework · Studying · Reading · Writing · Projects · Other |
+| Gaming | Playing · Practice · Streaming · Clips & editing · Setup · Social · Other |
+| Custom | You name them |
+
+Each project has its own preset. Change it in **Settings → Projects**; time you already tracked keeps its slot and shows under the new name. Hidden tools can be switched back on in **Settings → Appearance → Tools shown**. (The host needs this version too.)
+
+### Recording markers
+
+Press a key while you record or stream, and afterwards get YouTube chapters and editing notes (**Recordings** page).
+
+- **Drop a marker:** `Ctrl + Alt + M` (Mac `Cmd + Option + M`), the tray menu, or `logbook --marker`. `Ctrl + Alt + Shift + M` (or `logbook --marker-note`) also opens a small box to name it. The time is saved the moment you press the key. Over a full-screen window on Hyprland the box is skipped so your game keeps focus.
+- **OBS (exact times):** in OBS, **Tools → WebSocket Server Settings → Enable WebSocket server → Show Connect Info**, copy the password, and paste it in **Settings → Recordings → OBS**. Recordings then start and stop on their own. OBS 30.2+ with Hybrid MP4 can also write the markers into the video as chapters.
+- **Other recorders:** press **Start recording** on the Recordings page when you hit record (your first marker also starts one).
+- **Afterwards:** rename markers, add notes ("cut this"), then **YouTube chapters** or **Notes** to copy.
+- **Screenshots** with each marker are optional (**Settings → Recordings**). Markers and screenshots stay on your computer.
+
+**Hyprland** keys: copy the line in **Settings → Recordings**, or:
+
+```
+printf '\nbind = CTRL ALT, M, exec, logbook --marker\nbind = CTRL ALT SHIFT, M, exec, logbook --marker-note\n' >> ~/.config/hypr/hyprland.conf && hyprctl reload
+```
+
+### Screen time
+
+The **Screen time** page counts which app is in front, all day, while Logbook is open: today and the last 7 days, focused against "distracting" apps (you choose which), and optional daily limits with a reminder. It is **off** until you switch it on. It records app names only (never websites or window titles), stops counting after 2 minutes away from the keyboard, keeps 90 days (you can change that or delete it), and never leaves your computer. It works on Mac, Windows, Hyprland and X11.
+
+### Looks and wording
+
+**Settings → Appearance** has a **Deep sea** theme (navy and gold) next to Dark and Light, and a **Pirate wording** switch (Tasks become Quests, Start becomes Set sail…).
+
+---
+
 ## 9. Task list format
 
-**Tasks → Import list**: paste text or open a `.md` / `.txt` file. Claude can write these for you; just ask for "a Devtime task list".
+**Tasks → Import list**: paste text or open a `.md` / `.txt` file. Claude can write these for you; just ask for "a Logbook task list".
 
 ```
 # Code
@@ -432,11 +474,11 @@ Plain lines and `1.` numbered lists work too. Importing the same list again skip
 
 ## 10. Auto notes from GitHub
 
-Devtime can fill in each session's devlog entry from what you actually committed.
+Logbook can fill in each session's devlog entry from what you actually committed.
 
 1. On github.com, go to your profile picture → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
 2. Give it a name, pick **Only select repositories** → your game's repo, and under **Repository permissions** set **Contents** to **Read-only**. Click **Generate** and copy the token.
-3. In Devtime go to **Settings → GitHub & notes**, paste the token, and click **Connect**.
+3. In Logbook go to **Settings → GitHub & notes**, paste the token, and click **Connect**.
 4. Paste your repo link and click **Save**. The project owner only does this once for the whole team.
 5. Pick a mode:
    - **Commit list:** about 15 minutes after a session ends, your commits from that time are added to the devlog. It looks at every branch, only your commits, and keeps checking for 3 days in case you push later.
@@ -451,11 +493,11 @@ You can also open any session (pencil icon) and click **Commit list** or **AI su
 
 This happens when the commits are picked up for the devlog (about 15 minutes after a session), so auto notes need to be on. The devlog shows task names next to the numbers. If your repo uses GitHub Issues, note that GitHub also links `#12` to issue 12.
 
-**Task board in Obsidian:** in **Settings → Projects**, set the project's folder, then click **Find** next to **Task board file** and pick your Kanban board (for example `Docs/GDD/09 Tasks/Board.md`). Devtime then keeps them in step every 20 seconds:
+**Task board in Obsidian:** in **Settings → Projects**, set the project's folder, then click **Find** next to **Task board file** and pick your Kanban board (for example `Docs/GDD/09 Tasks/Board.md`). Logbook then keeps them in step every 20 seconds:
 - New cards become tasks. `#art` on a card sets the category and `~2h` sets an estimate.
 - Moving a card between **Backlog / Doing / Done** moves the task.
-- Finishing or starting a task in Devtime moves its card on the board.
-- A task you delete in Devtime isn't added back from the board.
+- Finishing or starting a task in Logbook moves its card on the board.
+- A task you delete in Logbook isn't added back from the board.
 
 It only writes to the board file, never to anything else, and it waits if you're editing the board in Obsidian at that moment.
 
@@ -463,12 +505,12 @@ It only writes to the board file, never to anything else, and it waits if you're
 
 ## 11. Hyprland setup
 
-Hyprland doesn't let apps make their own global hotkeys or start at login, so two lines go in your Hyprland config. You also need a tray in your bar to see the Devtime icon.
+Hyprland doesn't let apps make their own global hotkeys or start at login, so two lines go in your Hyprland config. You also need a tray in your bar to see the Logbook icon.
 
-**Step 1: Add the start/stop key and start-at-login.** This adds the two lines to the end of your Hyprland config (only if they aren't there yet) and reloads it. After that, `Super + Alt + T` starts/stops the timer and Devtime starts hidden when you log in. The same command is in Devtime under **Settings → Tracking → Desktop**, with a **Copy** button.
+**Step 1: Add the start/stop key and start-at-login.** This adds the two lines to the end of your Hyprland config (only if they aren't there yet) and reloads it. After that, `Super + Alt + T` starts/stops the timer and Logbook starts hidden when you log in. The same command is in Logbook under **Settings → Tracking → Desktop**, with a **Copy** button.
 
 ```
-grep -qs 'devtime --toggle' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER ALT, T, exec, devtime --toggle\nexec-once = devtime --hidden\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload
+grep -qs 'logbook --toggle' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER ALT, T, exec, logbook --toggle\nexec-once = logbook --hidden\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload
 ```
 
 **Step 2: Make sure your bar has a tray.** If you can see other app icons (Discord, Steam…) in your bar, you're done. If not and you use Waybar, open its config:
@@ -485,7 +527,7 @@ pkill waybar; hyprctl dispatch exec waybar
 
 (If that file doesn't exist, your Waybar config may be `~/.config/waybar/config` instead; use that name in the `nano` step.)
 
-**Step 3: Notifications.** Reminders need a notification service, which Hyprland doesn't include. If you don't have one (`mako`, `dunst` and `swaync` are common), Devtime shows a **Needs mako** box under **Settings → Tracking → Reminders** with the install command. On Arch it's:
+**Step 3: Notifications.** Reminders need a notification service, which Hyprland doesn't include. If you don't have one (`mako`, `dunst` and `swaync` are common), Logbook shows a **Needs mako** box under **Settings → Tracking → Reminders** with the install command. On Arch it's:
 
 ```
 sudo pacman -S --needed mako && hyprctl dispatch exec mako; grep -qs '^exec-once = mako' ~/.config/hypr/hyprland.conf || echo 'exec-once = mako' >> ~/.config/hypr/hyprland.conf
@@ -495,10 +537,10 @@ sudo pacman -S --needed mako && hyprctl dispatch exec mako; grep -qs '^exec-once
 
 **Tip:** Hyprland focuses whatever window your mouse is over, so use **Idle** mode with **Switch category by app** turned on rather than Focus app mode.
 
-**Check that idle detection works.** This prints what Devtime sees for 30 seconds; stop touching the mouse and watch the idle number count up:
+**Check that idle detection works.** This prints what Logbook sees for 30 seconds; stop touching the mouse and watch the idle number count up:
 
 ```
-devtime --check-idle
+logbook --check-idle
 ```
 
 ---
@@ -507,7 +549,7 @@ devtime --check-idle
 
 Everything is in one file, `devtime.db`.
 
-**Step 1:** On the old host, quit Devtime (menu bar / tray icon → **Quit Devtime**).
+**Step 1:** On the old host, quit Logbook (menu bar / tray icon → **Quit Logbook**).
 
 **Step 2:** Copy the data file to your Desktop. (Want the older copies too? The `backups` folder next to it holds the daily backups; copy it along if you like.)
 
@@ -531,12 +573,12 @@ Copy-Item "$env:APPDATA\dev.robertkent.devtime\devtime.db" "$HOME\Desktop\devtim
 
 **Step 3:** Move `devtime.db` to the new computer (USB stick, Google Drive, Discord…) and put it in your Downloads folder.
 
-**Step 4:** On the new computer, install Devtime but don't open it yet (or quit it). Then put the file in place.
+**Step 4:** On the new computer, install Logbook but don't open it yet (or quit it). Then put the file in place.
 
 New host is Linux:
 
 ```
-pkill -x devtime; mkdir -p ~/.local/share/dev.robertkent.devtime && cp ~/Downloads/devtime.db ~/.local/share/dev.robertkent.devtime/devtime.db
+pkill -x logbook; mkdir -p ~/.local/share/dev.robertkent.devtime && cp ~/Downloads/devtime.db ~/.local/share/dev.robertkent.devtime/devtime.db
 ```
 
 New host is a Mac:
@@ -551,7 +593,7 @@ New host is Windows (PowerShell):
 New-Item -ItemType Directory -Force "$env:APPDATA\dev.robertkent.devtime" | Out-Null; Copy-Item "$HOME\Downloads\devtime.db" "$env:APPDATA\dev.robertkent.devtime\devtime.db"
 ```
 
-**Step 5:** Open Devtime on the new computer, pick **This computer hosts**, and **Log in** with your existing account.
+**Step 5:** Open Logbook on the new computer, pick **This computer hosts**, and **Log in** with your existing account.
 
 **Step 6:** On every other computer: **Settings → Server**. Turn host mode **off** if it was on, paste the new host's address, and click **Connect**.
 
@@ -559,15 +601,15 @@ New-Item -ItemType Directory -Force "$env:APPDATA\dev.robertkent.devtime" | Out-
 
 ## 13. Unity
 
-### The Devtime package (for you and your team)
+### The Logbook package (for you and your team)
 
-A small Unity package that tells Devtime what the editor is doing:
+A small Unity package that tells Logbook what the editor is doing:
 - **Play mode counts as Testing.** While the game runs in the editor, the timer switches to Testing, and back when you stop. The bottom bar shows **▶ Play mode**.
 - **Waiting on Unity:** how long compiling scripts, domain reloads and entering play mode take (Stats → **Unity**). If domain reloads take the most time, Stats tells you about Unity's "Enter Play Mode Settings", which make entering play mode much faster.
 - **Builds:** platform, result, size and how long each build took. Builds show up in the Devlog, Stats shows the size history (`142.0 MB · +7.5 MB`), you get a notification when a build finishes, and the project's Discord channel gets "📦 Bob built Asteroid Miner for Windows: 142 MB in 3m" (Settings → Unity → **Post builds to Discord**).
 - **Console errors and warnings** per day, and **the scene and assets** you worked on go into the session's "worked on" list.
 
-It only talks to the Devtime app on the same computer (`127.0.0.1`, using a random key Devtime saves in its app data folder) and doesn't change your project or your game builds.
+It only talks to the Logbook app on the same computer (`127.0.0.1`, using a random key Logbook saves in its app data folder) and doesn't change your project or your game builds.
 
 **Install it (once per Unity project):**
 1. Open your project in Unity and go to **Window → Package Manager**.
@@ -578,21 +620,21 @@ It only talks to the Devtime app on the same computer (`127.0.0.1`, using a rand
 https://github.com/kentr9593-hue/devtime.git?path=/unity/com.devtime.bridge
 ```
 
-4. Wait for Unity to finish importing. In Devtime, **Settings → Unity** now says **Connected**. (Unity needs Git installed for git links; it is if you use the `git` command or GitHub Desktop.)
+4. Wait for Unity to finish importing. In Logbook, **Settings → Unity** now says **Connected**. (Unity needs Git installed for git links; it is if you use the `git` command or GitHub Desktop.)
 
-**Edit → Preferences → Devtime** in Unity shows the connection and lets you pause it. To update the package later: Package Manager → **Devtime Bridge** → **Update**.
+**Edit → Preferences → Logbook** in Unity shows the connection and lets you pause it. To update the package later: Package Manager → **Logbook Bridge** → **Update**.
 
 ### Bug reports from playtesters
 
-The package also includes **Devtime Bug Reporter**, a component you put **in your game**. Playtesters don't need Devtime or an account. When a playtester presses **F8**, a small window opens over the game. They type what went wrong (and their name if they want) and click **Send**. The report goes to a Discord channel with:
+The package also includes **Logbook Bug Reporter**, a component you put **in your game**. Playtesters don't need Logbook or an account. When a playtester presses **F8**, a small window opens over the game. They type what went wrong (and their name if they want) and click **Send**. The report goes to a Discord channel with:
 - a screenshot of the game from right before the window opened
 - the scene, the game version, platform, graphics card, resolution and FPS
 - the last 50 console messages as `log.txt` (errors with their stack traces)
 
 **Set it up:**
 1. In Discord, make a channel for reports (for example #bug-reports). Right-click it → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**.
-2. Install the Devtime package in your Unity project (steps above).
-3. In your first scene, right-click in the Hierarchy → **Create Empty**, name it "Bug Reporter", then **Add Component** → **Devtime Bug Reporter**.
+2. Install the Logbook package in your Unity project (steps above).
+3. In your first scene, right-click in the Hierarchy → **Create Empty**, name it "Bug Reporter", then **Add Component** → **Logbook Bug Reporter**.
 4. Paste the webhook link into **Webhook Url**. Options on the component:
    - **Key**: which key opens the window (F8)
    - **Include Screenshot**: on by default
@@ -609,7 +651,7 @@ It works with both Unity input systems (the old Input Manager and the new Input 
 
 ## 14. Instant replay clips
 
-Like the replay button on a console. With **Settings → Clips** on, Devtime keeps the last 30, 60, 90 or 120 seconds of your screen in memory. When something cool or broken happens, save them with:
+Like the replay button on a console. With **Settings → Clips** on, Logbook keeps the last 30, 60, 90 or 120 seconds of your screen in memory. When something cool or broken happens, save them with:
 - the clip key: `Ctrl + Alt + Shift + C` (`Cmd + Option + Shift + C` on Mac), or `Super + Alt + C` on Hyprland after the setup command below
 - **Clip that** in the tray menu
 - the **● Clip that** button in the bottom bar
@@ -621,21 +663,27 @@ Nothing is saved until you clip. Clips are in **Devlog → Clips**, and each one
 - turn it into a bug **Task**
 
 What it uses:
-- **Linux:** [GPU Screen Recorder](https://git.dec05eba.com/gpu-screen-recorder/about/), a free open-source recorder that uses your graphics card, so it barely costs any performance. It works on Hyprland and X11 with NVIDIA, AMD and Intel. On Arch: `sudo pacman -S --needed gpu-screen-recorder`. Devtime shows a **Needs GPU Screen Recorder** box with the command if it's missing. Options: **Ask which screen to record** (use the desktop's screen-share window instead of the whole screen) and **Computer sound**.
-- **Windows and Mac:** [FFmpeg](https://ffmpeg.org/download.html) records the main screen without sound. It uses the processor, so turn Clips off on slower computers when you don't need it. Windows: `winget install -e --id Gyan.FFmpeg`. Mac: `brew install ffmpeg`, then allow Screen Recording for Devtime when asked.
+- **Linux:** [GPU Screen Recorder](https://git.dec05eba.com/gpu-screen-recorder/about/), a free open-source recorder that uses your graphics card, so it barely costs any performance. It works on Hyprland and X11 with NVIDIA, AMD and Intel. On Arch: `sudo pacman -S --needed gpu-screen-recorder`. Logbook shows a **Needs GPU Screen Recorder** box with the command if it's missing. Options: **Ask which screen to record** (use the desktop's screen-share window instead of the whole screen) and **Computer sound**.
+- **Windows and Mac:** [FFmpeg](https://ffmpeg.org/download.html) records the main screen without sound. It uses the processor, so turn Clips off on slower computers when you don't need it. Windows: `winget install -e --id Gyan.FFmpeg`. Mac: `brew install ffmpeg`, then allow Screen Recording for Logbook when asked.
 - Trimming, vertical and GIF use FFmpeg on every system.
 
 **Hyprland clip key:** this adds one line to your Hyprland config (only if it isn't there yet) and reloads it. After that, `Super + Alt + C` saves a clip. The same command is in **Settings → Clips**.
 
 ```
-grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER ALT, C, exec, devtime --clip\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload
+grep -qs 'logbook --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER ALT, C, exec, logbook --clip\n' >> ~/.config/hypr/hyprland.conf; hyprctl reload
 ```
 
 ---
 
 ## 15. Troubleshooting
 
-**"command not found: devtime-update"**: open a new Terminal window and try again, or run `curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh | bash`.
+**OBS won't connect**: check OBS is open, its WebSocket server is enabled, and the password matches **Show Connect Info** (resetting it in OBS changes it).
+
+**Screen time says it can't be counted here**: some Linux desktops (Wayland other than Hyprland) don't let apps see which window is in front.
+
+**Two copies after updating** (a Devtime and a Logbook): open Logbook once (it turns off the old start-at-login entry), then delete the old Devtime app the usual way. Don't use Devtime's own "Uninstall" button: it also deletes your data.
+
+**"command not found: logbook-update"**: open a new Terminal window and try again, or run `{ curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/logbook/main/scripts/install.sh || curl -fsSL https://raw.githubusercontent.com/kentr9593-hue/devtime/main/scripts/install.sh; } | bash`.
 
 **"This server only accepts connections over Tailscale"**: you're connecting over Wi-Fi or a local network. Turn on Tailscale on both computers and use the host's `100.x.x.x` address from **Settings → Server**.
 
@@ -653,36 +701,36 @@ grep -qs 'devtime --clip' ~/.config/hypr/hyprland.conf || printf '\nbind = SUPER
 
 **The install stopped with an error**: copy everything from Terminal and send it to Bob (or paste it to Claude).
 
-**I can't see the tray icon (Linux)**: your bar needs a system tray. On Hyprland with Waybar, see step 2 of [Hyprland setup](#11-hyprland-setup). You can always open the window by running `devtime` or from your app launcher.
+**I can't see the tray icon (Linux)**: your bar needs a system tray. On Hyprland with Waybar, see step 2 of [Hyprland setup](#11-hyprland-setup). You can always open the window by running `logbook` or from your app launcher.
 
-**Can't connect to the host**: check that the host computer is on, Devtime is open (or in the menu bar / tray) there, and Tailscale is connected on both computers. The status bar at the bottom of Devtime shows **Offline** until it reconnects. Your time is saved in the meantime and uploads automatically.
+**Can't connect to the host**: check that the host computer is on, Logbook is open (or in the menu bar / tray) there, and Tailscale is connected on both computers. The status bar at the bottom of Logbook shows **Offline** until it reconnects. Your time is saved in the meantime and uploads automatically.
 
-**Idle detection says "not available" (Linux)**: open **Settings → Tracking → Detection status**. If a program is missing, a **Needs …** box there has the install command. You can also run `devtime --check-idle`. Wayland desktops other than Hyprland, Sway, KDE and GNOME 47+ may not support it yet.
+**Idle detection says "not available" (Linux)**: open **Settings → Tracking → Detection status**. If a program is missing, a **Needs …** box there has the install command. You can also run `logbook --check-idle`. Wayland desktops other than Hyprland, Sway, KDE and GNOME 47+ may not support it yet.
 
-**Unity says it isn't connected**: make sure Devtime is open (it can be hidden in the tray), then in Unity go to **Edit → Preferences → Devtime** and click **Reconnect**. If Package Manager says it can't add the package, install Git and restart Unity Hub.
+**Unity says it isn't connected**: make sure Logbook is open (it can be hidden in the tray), then in Unity go to **Edit → Preferences → Logbook** and click **Reconnect**. If Package Manager says it can't add the package, install Git and restart Unity Hub.
 
 **Clips don't record (Linux)**: open **Settings → Clips**; the red line under the switch says why. If GPU Screen Recorder stopped right away, turn on **Ask which screen to record** and pick your screen in the window that opens.
 
-**No reminder notifications (Linux)**: you need a notification service. Devtime shows a **Needs mako** box under **Settings → Tracking → Reminders** if you don't have one; see step 3 of [Hyprland setup](#11-hyprland-setup).
+**No reminder notifications (Linux)**: you need a notification service. Logbook shows a **Needs mako** box under **Settings → Tracking → Reminders** if you don't have one; see step 3 of [Hyprland setup](#11-hyprland-setup).
 
-**Uninstall (removes everything)**: in Devtime, go to **Settings → About → Uninstall Devtime…**. It lists every file and folder it will delete, then removes the app and everything it saved: settings, local data, caches, the open-at-login entry, and on Linux the app launcher entry and Devtime's lines in your Hyprland config. Nothing is left behind. If the computer is the host, it warns you first, because that deletes everyone's tracked time (see [Moving the host](#12-moving-the-host-to-another-computer)).
-- The code folder `~/devtime` (only there if you built Devtime yourself) is kept unless you tick **Also delete the code folder**.
+**Uninstall (removes everything)**: in Logbook, go to **Settings → About → Uninstall Logbook…**. It lists every file and folder it will delete, then removes the app and everything it saved: settings, local data, caches, the open-at-login entry, and on Linux the app launcher entry and Logbook's lines in your Hyprland config. Nothing is left behind. If the computer is the host, it warns you first, because that deletes everyone's tracked time (see [Moving the host](#12-moving-the-host-to-another-computer)).
+- The code folder `~/devtime` (only there if you built Logbook yourself) is kept unless you tick **Also delete the code folder**.
 - Programs you installed separately (Tailscale, mako, xprintidle, GPU Screen Recorder, FFmpeg) stay, since other apps may use them.
-- The Unity package stays in your Unity projects. Remove it there with Package Manager → **Devtime Bridge** → **Remove**.
+- The Unity package stays in your Unity projects. Remove it there with Package Manager → **Logbook Bridge** → **Remove**.
 
 From Terminal instead (Mac and Linux), this shows the list and asks you to type `yes`:
 
 ```
-devtime --uninstall
+logbook --uninstall
 ```
 
 To delete the code folder too:
 
 ```
-devtime --uninstall --include-code
+logbook --uninstall --include-code
 ```
 
-**Windows:** use **Settings → About → Uninstall Devtime…** in Devtime. If you uninstall from Windows **Settings → Apps** instead, tick **Delete the application data** in the uninstaller so your data folder is removed too.
+**Windows:** use **Settings → About → Uninstall Logbook…** in Logbook. If you uninstall from Windows **Settings → Apps** instead, tick **Delete the application data** in the uninstaller so your data folder is removed too.
 
 ---
 
@@ -702,8 +750,20 @@ scripts/     install.sh: downloads the finished app (or builds it with --source)
 
 - Live-reload dev mode: `cd ~/devtime && npm run dev`
 - Server only, without a window (e.g. on an always-on Linux box): `cd ~/devtime && cargo run --release -p devtime-server -- --port 7420 --data ~/devtime-data`. It only accepts connections from that computer and over Tailscale; add `--any-network` to allow every network, or `--closed` so only the first account can sign up.
-- Command-line flags for the app: `devtime --toggle` (start/stop the timer in the running app), `devtime --clip` (save an instant replay clip), `devtime --hidden` (start in the tray), `devtime --check-idle` (test idle/focus detection), `devtime --uninstall` (remove everything).
-- Build and install your own local changes (Mac/Linux): `devtime-update --source`
+- Command-line flags for the app: `logbook --toggle` (start/stop the timer in the running app), `logbook --clip` (save an instant replay clip), `logbook --hidden` (start in the tray), `logbook --check-idle` (test idle/focus detection), `logbook --uninstall` (remove everything).
+- Build and install your own local changes (Mac/Linux): `logbook-update --source`
+
+### Renaming the GitHub repo to `logbook` (once)
+
+1. Publish the first Logbook release from the `devtime` repo as usual, so installed copies find it.
+2. On GitHub: the repo → **Settings** → rename it to `logbook`.
+3. Check that an old download link still works:
+
+```
+curl -sIL https://github.com/kentr9593-hue/devtime/releases/latest/download/Logbook-setup.exe | grep -i "^HTTP\|^location"
+```
+
+4. Never create a new repo called `devtime` afterwards (it would break GitHub's redirects).
 
 ### Publishing a new version
 
@@ -713,4 +773,4 @@ GitHub builds the finished Mac, Linux and Windows apps for you (the `.github/wor
 cd ~/devtime && bash scripts/release.sh
 ```
 
-That bumps the version (0.2.1 → 0.2.2), commits everything you changed, and pushes it with a version tag. GitHub then builds the apps (about 10–15 minutes); you can watch it on the repo's **Actions** tab. When it finishes, the new version appears under **Releases** (`devtime-macos-universal.zip`, `devtime-linux-x86_64.tar.gz` and `Devtime-setup.exe`), and everyone gets it with `devtime-update` (or the PowerShell command on Windows). For a bigger jump, give the version yourself: `bash scripts/release.sh 0.3.0`.
+That bumps the version (0.2.1 → 0.2.2), commits everything you changed, and pushes it with a version tag. GitHub then builds the apps (about 10–15 minutes); you can watch it on the repo's **Actions** tab. When it finishes, the new version appears under **Releases** (`logbook-macos-universal.zip`, `logbook-linux-x86_64.tar.gz` and `Logbook-setup.exe`), and everyone gets it with `logbook-update` (or the PowerShell command on Windows). For a bigger jump, give the version yourself: `bash scripts/release.sh 0.3.0`.
