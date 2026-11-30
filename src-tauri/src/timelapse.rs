@@ -5,9 +5,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-fn on_path(name: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file() || d.join(format!("{name}.exe")).is_file()))
-}
+use crate::system::{hide_console, on_path};
 
 /// How screenshots are taken on this computer: Ok(tool) or Err(missing program / reason).
 fn capture_tool() -> Result<&'static str, String> {
@@ -101,11 +99,7 @@ pub fn capture(root: &Path, day: &str, name: &str) -> Result<String, String> {
             );
             let mut c = Command::new("powershell");
             c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                c.creation_flags(0x0800_0000);
-            }
+            hide_console(&mut c);
             c
         }
     };
@@ -183,11 +177,7 @@ pub fn make_video(root: &Path, day: &str) -> Result<String, String> {
         .arg(&list)
         .args(["-vf", "scale=1280:-2:flags=lanczos,format=yuv420p", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])
         .arg(&out);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    hide_console(&mut cmd);
     let res = cmd.stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&list);
     if !res.status.success() {

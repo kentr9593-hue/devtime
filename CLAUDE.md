@@ -33,11 +33,13 @@ cargo test -p devtime <name>     # src-tauri unit tests (scan.rs, clips.rs, unit
 There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) is the type check.
 
 - `python3 scripts/unity-meta.py` — run after adding any file under `unity/` (Unity needs a `.meta` per file).
+- Releases attach `install.sh` and `SHA256SUMS.txt`; the in-app updater and `devtime-update` run the release's installer (falling back to `main` only for older releases) and verify downloads against the sums.
 - `bash scripts/release.sh [x.y.z]` — bumps the version in `package.json`, `web/package.json`, `src-tauri/tauri.conf.json`, both `Cargo.toml`s and `Cargo.lock`, commits **everything** (`git add -A`), tags and pushes. `.github/workflows/release.yml` then builds Mac/Linux/Windows on the tag. Run it **only** when the maintainer says "release it"; keep those version fields in sync if editing by hand.
 
 ## Architecture
 
-**server/** (`devtime-server`, axum + rusqlite). Nearly everything is in `server/src/lib.rs`: the schema, all routes, auth (argon2 passwords, bearer tokens in a `tokens` table) and membership checks.
+**server/** (`devtime-server`, axum + rusqlite). `lib.rs` has the router, shared state, errors and helpers (`auth`, `require_member`, `bump`); each area is a module (`db.rs` schema/migrations, `accounts.rs`, `projects.rs`, `tasks.rs`, `sessions.rs`, `events.rs`, `bugs.rs`, `web.rs`). Modules start with `use super::*;` and their handlers are `pub(crate)`.
+- Network access: only loopback and Tailscale addresses (`tailnet_or_local` middleware) unless `--any-network`. No CORS layer on purpose. Logins are throttled per username; Argon2 runs in `spawn_blocking`, never while holding the DB mutex.
 - Schema migrations are additive: `CREATE TABLE IF NOT EXISTS` in `SCHEMA`, then `add_column(...)` calls in `open_db`. Add new columns there with a default; never rewrite existing tables.
 - A single global `rev` counter is bumped (`bump()`) on every mutation; clients poll `GET /api/rev` and only refetch when it changes. Any new write handler must call `bump`.
 - Running sessions are heartbeated via `POST /api/sessions` (upsert); sessions with no heartbeat for `STALE_MS` (10 min) are closed at `last_seen`.
@@ -45,14 +47,15 @@ There is no JS test runner or linter; `npm run web` (which runs `tsc --noEmit`) 
 - `backup.rs`: DB backups/restore (restore works while clients are connected, see `tests/restore_live.rs`). `discord.rs`: webhook posts (live start/stop, daily summary, builds) and a bot that pulls bug reports from a Discord channel into tasks.
 - Entry points: `run`/`serve_on` (standalone `main.rs`) and `serve_until` (graceful shutdown, used by the desktop host mode and tests). Integration tests spin up a real server on `127.0.0.1:0` and fake Discord with a raw TCP listener.
 
-**src-tauri/** (Tauri 2 desktop shell, crate `devtime`). `lib.rs` holds the `#[tauri::command]`s, tray, hotkeys, CLI flags (`--toggle`, `--clip`, `--hidden`, `--check-idle`, `--uninstall`) and **host mode** (starts/stops `devtime_server::serve_until` on the app's own DB). Per-feature modules: `idle.rs`/`focus.rs` (OS idle time and focused app, incl. Wayland/Hyprland), `clips.rs` (instant replay), `timelapse.rs`, `scan.rs` (TODO-comment scanning into tasks), `unity.rs` (localhost bridge, below), `uninstall.rs`.
+**src-tauri/** (Tauri 2 desktop shell, crate `devtime`). `lib.rs` has `run()` (plugins, CLI flags `--toggle`, `--clip`, `--hidden`, `--check-idle`, `--uninstall`, and the `generate_handler!` list, which names commands by module path) and `data_dir`. Commands live in `system.rs` (HTTP bridge, platform info, `on_path`/`open_path`/`hide_console` helpers), `tray.rs` (tray menu, hotkeys), `host.rs` (**host mode**: starts/stops `devtime_server::serve_until` on the app's own DB; backups), `folders.rs` (git branch, Kanban boards, scans), `capture.rs` (timelapse/clip commands), `update.rs` (GitHub releases, checksum check). Feature logic: `idle.rs`/`focus.rs` (OS idle time and focused app, incl. Wayland/Hyprland), `clips.rs` (instant replay), `timelapse.rs`, `scan.rs` (TODO-comment scanning into tasks), `unity.rs` (localhost bridge, below), `uninstall.rs`.
 - `http_request` command: the desktop UI routes all server HTTP through Rust to avoid CORS/mixed-content issues in the webview.
 
 **web/** (React 19 + TS, no router, no state library). Feature modules are plain TS singletons started from `App.tsx` (`startPolling`, `startTracker`, `startUnity`, `startClips`, ...) and exposed to components via `useSyncExternalStore` hooks.
 - `store.ts`: auth, server data, 5 s polling against `/api/rev`, and an **offline outbox** (session upserts/deletes queued in localStorage, flushed before each refresh). Session edits must go through the outbox path so they survive offline.
 - `platform.ts`: the only place that calls Tauri `invoke`; every function falls back gracefully when `isDesktop` is false (plain browser). Keep that contract. `window.__devtimeFake` lets browser tests fake idle/focus.
 - `settings.ts`: per-device settings in localStorage (`devtime.settings`), not synced to the server.
-- `tracker.ts`: the timer/idle/auto-category logic. Views live in `web/src/views/`.
+- `tracker.ts`: the timer/idle/auto-category logic. Views live in `web/src/views/`; each Settings page is its own file in `web/src/views/settings/` (shared bits in `shared.tsx`).
+- The offline outbox tags each change with its owner (`<server>|<user id>`) and only uploads it as that account to that server; 4xx refusals go to `state.rejected` (shown in the UI), not the bin.
 - New server fields should be tolerated as absent by the client (older hosts may not have them; see the milestones `.catch` in `store.ts`).
 
 **unity/com.devtime.bridge/** — Unity package. Editor side posts play-mode/compile/build/error/scene events to the desktop app's localhost bridge (`src-tauri/src/unity.rs`: random port + token written to `<app data>/unity-bridge.json`; requests carrying an `Origin` header are refused). Runtime side is an in-game bug reporter.

@@ -256,169 +256,6 @@ pub(crate) async fn run(s: Arc<Inner>) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::{Read, Write};
-
-    /// Fake Discord: records every message body it receives.
-    fn fake_discord() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://127.0.0.1:{}/api/webhooks/1/x", l.local_addr().unwrap().port());
-        let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let g = got.clone();
-        std::thread::spawn(move || {
-            for mut c in l.incoming().flatten() {
-                let mut buf = vec![0u8; 65536];
-                let mut n = 0;
-                loop {
-                    let k = c.read(&mut buf[n..]).unwrap_or(0);
-                    n += k;
-                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
-                    if let Some(i) = text.find("\r\n\r\n") {
-                        let len: usize = text.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0))).unwrap_or(0);
-                        if n >= i + 4 + len || k == 0 {
-                            let v: serde_json::Value = serde_json::from_str(&text[i + 4..]).unwrap_or_default();
-                            g.lock().unwrap().push(v["content"].as_str().unwrap_or("").to_string());
-                            let _ = c.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
-                            break;
-                        }
-                    }
-                    if k == 0 {
-                        break;
-                    }
-                }
-            }
-        });
-        (url, got)
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn start_stop_and_daily() {
-        let d = std::env::temp_dir().join(format!("devtime-dc-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
-        let (url, got) = fake_discord();
-        let now = now_ms();
-        conn.execute_batch(&format!(
-            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
-             INSERT INTO projects(id,name,owner_id,created,discord_webhook,discord_hour,tz_offset) VALUES('p','Asteroid Miner','u',0,'{url}',0,0);
-             INSERT INTO tasks(id,project_id,title,created_by,created,updated,num) VALUES('t','p','Mining laser','u',0,0,6);"
-        ))
-        .unwrap();
-        let s = crate::new_state(conn, true);
-        let start = now - 60_000;
-        {
-            let db = s.db.lock().unwrap();
-            db.execute("INSERT INTO sessions(id,project_id,user_id,task_id,category,start,end,last_seen,updated) VALUES('s1','p','u','t','code',?1,NULL,?2,?2)", params![start, now]).unwrap();
-            on_running(&s, &db, "p", "u", "s1", start, "code", Some("t"));
-            // A category switch a minute later is the same stretch: no second "started".
-            on_running(&s, &db, "p", "u", "s1", start, "code", Some("t"));
-        }
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        // Worked 2h15m in total (backdated), stopped 11 minutes ago.
-        {
-            let db = s.db.lock().unwrap();
-            let a = now - (2 * 60 + 26) * 60_000;
-            db.execute("UPDATE sessions SET start=?1, end=?2, last_seen=?2 WHERE id='s1'", params![a, a + 90 * 60_000]).unwrap();
-            db.execute("INSERT INTO sessions(id,project_id,user_id,category,start,end,last_seen,updated) VALUES('s2','p','u','art',?1,?2,?2,?2)", params![a + 90 * 60_000, now - 11 * 60_000]).unwrap();
-            s.live.lock().unwrap().insert(("u".into(), "p".into()), a);
-        }
-        tick(&s);
-        tokio::time::sleep(Duration::from_millis(800)).await;
-        let msgs = got.lock().unwrap().clone();
-        println!("{msgs:#?}");
-        assert!(msgs.iter().any(|m| m.contains("🟢 **Bob** started working on **Asteroid Miner**: Code · #6 Mining laser")));
-        assert_eq!(msgs.iter().filter(|m| m.contains("started")).count(), 1);
-        assert!(msgs.iter().any(|m| m.contains("⚪ **Bob** stopped after **2h 15m** (Code 1h 30m · Art 45m)")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.starts_with("📊 **Asteroid Miner**")), "daily summary (hour 0 → due now)");
-        // Daily summary only once per day.
-        tick(&s);
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        assert_eq!(got.lock().unwrap().iter().filter(|m| m.starts_with("📊")).count(), 1);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn durations() {
-        assert_eq!(super::dur(45 * 60_000), "45m");
-        assert_eq!(super::dur(2 * 3_600_000 + 15 * 60_000), "2h 15m");
-        assert_eq!(super::dur(3 * 3_600_000), "3h");
-        assert!(super::valid_webhook("https://discord.com/api/webhooks/123/abc"));
-        assert!(!super::valid_webhook("https://evil.example/api/webhooks/1"));
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn bug_channel_becomes_tasks() {
-        use axum::{extract::Query, routing::get, Json, Router};
-        use std::collections::HashMap;
-        let replies: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
-        let r2 = replies.clone();
-        let app = Router::new()
-            .route(
-                "/channels/42/messages",
-                get(|Query(q): Query<HashMap<String, String>>| async move {
-                    if q.get("after").is_none() {
-                        return Json(serde_json::json!([{ "id": "100", "content": "old message", "author": { "username": "bob", "bot": false } }]));
-                    }
-                    Json(serde_json::json!([
-                        { "id": "104", "type": 19, "content": "same here", "author": { "username": "jacob" }, "message_reference": { "message_id": "101" } },
-                        { "id": "101", "content": "Laser doesn't fire when **overheated**", "author": { "username": "jacob", "bot": false },
-                          "reactions": [{ "emoji": { "name": "👍" }, "count": 3 }] },
-                        { "id": "102", "webhook_id": "9", "content": "🐞 **Bug report** from Sam · Asteroid Miner 0.3\n> fell through the floor in sector 2\nScene `Sector2` · 60 FPS", "author": { "username": "Bug report", "bot": true } },
-                        { "id": "103", "content": "🟢 Bob started working", "author": { "username": "Devtime", "bot": true }, "webhook_id": "8" }
-                    ]))
-                })
-                .post(move |body: String| {
-                    let r = r2.clone();
-                    async move {
-                        r.lock().unwrap().push(body);
-                        Json(serde_json::json!({ "id": "200" }))
-                    }
-                }),
-            )
-            .route("/channels/42/messages/{id}", get(|| async { Json(serde_json::json!({ "id": "101", "reactions": [{ "emoji": { "name": "👍" }, "count": 5 }] })) }));
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        std::env::set_var("DEVTIME_DISCORD_API", format!("http://{}", l.local_addr().unwrap()));
-        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
-
-        let d = std::env::temp_dir().join(format!("devtime-bugs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
-        conn.execute_batch(
-            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
-             INSERT INTO projects(id,name,owner_id,created,discord_bot_token,discord_bug_channel) VALUES('p','Asteroid Miner','u',0,'tok','42');",
-        )
-        .unwrap();
-        let s = crate::new_state(conn, true);
-        poll_bugs(&s, 1).await; // first run: only remembers where the channel is
-        assert_eq!(s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
-        poll_bugs(&s, 1).await;
-        let tasks: Vec<(String, String, String, i64)> = {
-            let db = s.db.lock().unwrap();
-            let mut st = db.prepare("SELECT title, category, ref, votes FROM tasks ORDER BY num").unwrap();
-            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect()
-        };
-        assert_eq!(tasks.len(), 2, "{tasks:?}");
-        assert_eq!(tasks[0], ("Bug: Laser doesn't fire when overheated".into(), "testing".into(), "discord-msg/101".into(), 3));
-        assert_eq!(tasks[1].0, "Bug: fell through the floor in sector 2");
-        // Polling again doesn't duplicate; 👍 count refreshes (round 0 checks votes).
-        poll_bugs(&s, 0).await;
-        assert_eq!(s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
-        assert_eq!(s.db.lock().unwrap().query_row("SELECT votes FROM tasks WHERE ref='discord-msg/101'", [], |r| r.get::<_, i64>(0)).unwrap(), 5);
-        // Finishing the task replies once.
-        s.db.lock().unwrap().execute("UPDATE tasks SET status='done' WHERE ref='discord-msg/101'", []).unwrap();
-        poll_bugs(&s, 1).await;
-        poll_bugs(&s, 1).await;
-        let r = replies.lock().unwrap().clone();
-        assert_eq!(r.len(), 1, "{r:?}");
-        assert!(r[0].contains("Fixed (task #1)") && r[0].contains(r#""message_id":"101""#), "{}", r[0]);
-        let status: String = s.db.lock().unwrap().query_row("SELECT discord_bug_status FROM projects", [], |r| r.get(0)).unwrap();
-        assert!(status.starts_with("ok|"), "{status}");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-}
-
 // ---------- bug reports channel → tasks ----------
 // The project owner adds a Discord bot (with the Message Content intent) to the server and picks a
 // channel. Every minute the host reads new messages there: each report (from a person, or from the
@@ -611,5 +448,168 @@ pub(crate) async fn poll_bugs(s: &Arc<Inner>, round: u64) {
             let _ = db.execute("UPDATE projects SET discord_bug_status=?1 WHERE id=?2", params![status, c.project]);
         }
         sync_links(s, &c, round % 5 == 0).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// Fake Discord: records every message body it receives.
+    fn fake_discord() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/api/webhooks/1/x", l.local_addr().unwrap().port());
+        let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let g = got.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut buf = vec![0u8; 65536];
+                let mut n = 0;
+                loop {
+                    let k = c.read(&mut buf[n..]).unwrap_or(0);
+                    n += k;
+                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if let Some(i) = text.find("\r\n\r\n") {
+                        let len: usize = text.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0))).unwrap_or(0);
+                        if n >= i + 4 + len || k == 0 {
+                            let v: serde_json::Value = serde_json::from_str(&text[i + 4..]).unwrap_or_default();
+                            g.lock().unwrap().push(v["content"].as_str().unwrap_or("").to_string());
+                            let _ = c.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
+                            break;
+                        }
+                    }
+                    if k == 0 {
+                        break;
+                    }
+                }
+            }
+        });
+        (url, got)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn start_stop_and_daily() {
+        let d = std::env::temp_dir().join(format!("devtime-dc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
+        let (url, got) = fake_discord();
+        let now = now_ms();
+        conn.execute_batch(&format!(
+            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
+             INSERT INTO projects(id,name,owner_id,created,discord_webhook,discord_hour,tz_offset) VALUES('p','Asteroid Miner','u',0,'{url}',0,0);
+             INSERT INTO tasks(id,project_id,title,created_by,created,updated,num) VALUES('t','p','Mining laser','u',0,0,6);"
+        ))
+        .unwrap();
+        let s = crate::new_state(conn, true);
+        let start = now - 60_000;
+        {
+            let db = s.db.lock().unwrap();
+            db.execute("INSERT INTO sessions(id,project_id,user_id,task_id,category,start,end,last_seen,updated) VALUES('s1','p','u','t','code',?1,NULL,?2,?2)", params![start, now]).unwrap();
+            on_running(&s, &db, "p", "u", "s1", start, "code", Some("t"));
+            // A category switch a minute later is the same stretch: no second "started".
+            on_running(&s, &db, "p", "u", "s1", start, "code", Some("t"));
+        }
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        // Worked 2h15m in total (backdated), stopped 11 minutes ago.
+        {
+            let db = s.db.lock().unwrap();
+            let a = now - (2 * 60 + 26) * 60_000;
+            db.execute("UPDATE sessions SET start=?1, end=?2, last_seen=?2 WHERE id='s1'", params![a, a + 90 * 60_000]).unwrap();
+            db.execute("INSERT INTO sessions(id,project_id,user_id,category,start,end,last_seen,updated) VALUES('s2','p','u','art',?1,?2,?2,?2)", params![a + 90 * 60_000, now - 11 * 60_000]).unwrap();
+            s.live.lock().unwrap().insert(("u".into(), "p".into()), a);
+        }
+        tick(&s);
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let msgs = got.lock().unwrap().clone();
+        println!("{msgs:#?}");
+        assert!(msgs.iter().any(|m| m.contains("🟢 **Bob** started working on **Asteroid Miner**: Code · #6 Mining laser")));
+        assert_eq!(msgs.iter().filter(|m| m.contains("started")).count(), 1);
+        assert!(msgs.iter().any(|m| m.contains("⚪ **Bob** stopped after **2h 15m** (Code 1h 30m · Art 45m)")), "{msgs:?}");
+        assert!(msgs.iter().any(|m| m.starts_with("📊 **Asteroid Miner**")), "daily summary (hour 0 → due now)");
+        // Daily summary only once per day.
+        tick(&s);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(got.lock().unwrap().iter().filter(|m| m.starts_with("📊")).count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn durations() {
+        assert_eq!(super::dur(45 * 60_000), "45m");
+        assert_eq!(super::dur(2 * 3_600_000 + 15 * 60_000), "2h 15m");
+        assert_eq!(super::dur(3 * 3_600_000), "3h");
+        assert!(super::valid_webhook("https://discord.com/api/webhooks/123/abc"));
+        assert!(!super::valid_webhook("https://evil.example/api/webhooks/1"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bug_channel_becomes_tasks() {
+        use axum::{extract::Query, routing::get, Json, Router};
+        use std::collections::HashMap;
+        let replies: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+        let r2 = replies.clone();
+        let app = Router::new()
+            .route(
+                "/channels/42/messages",
+                get(|Query(q): Query<HashMap<String, String>>| async move {
+                    if q.get("after").is_none() {
+                        return Json(serde_json::json!([{ "id": "100", "content": "old message", "author": { "username": "bob", "bot": false } }]));
+                    }
+                    Json(serde_json::json!([
+                        { "id": "104", "type": 19, "content": "same here", "author": { "username": "jacob" }, "message_reference": { "message_id": "101" } },
+                        { "id": "101", "content": "Laser doesn't fire when **overheated**", "author": { "username": "jacob", "bot": false },
+                          "reactions": [{ "emoji": { "name": "👍" }, "count": 3 }] },
+                        { "id": "102", "webhook_id": "9", "content": "🐞 **Bug report** from Sam · Asteroid Miner 0.3\n> fell through the floor in sector 2\nScene `Sector2` · 60 FPS", "author": { "username": "Bug report", "bot": true } },
+                        { "id": "103", "content": "🟢 Bob started working", "author": { "username": "Devtime", "bot": true }, "webhook_id": "8" }
+                    ]))
+                })
+                .post(move |body: String| {
+                    let r = r2.clone();
+                    async move {
+                        r.lock().unwrap().push(body);
+                        Json(serde_json::json!({ "id": "200" }))
+                    }
+                }),
+            )
+            .route("/channels/42/messages/{id}", get(|| async { Json(serde_json::json!({ "id": "101", "reactions": [{ "emoji": { "name": "👍" }, "count": 5 }] })) }));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        std::env::set_var("DEVTIME_DISCORD_API", format!("http://{}", l.local_addr().unwrap()));
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+        let d = std::env::temp_dir().join(format!("devtime-bugs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let conn = crate::open_db(&d.join("devtime.db")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id,username,display_name,pass_hash,created) VALUES('u','bob','Bob','x',0);
+             INSERT INTO projects(id,name,owner_id,created,discord_bot_token,discord_bug_channel) VALUES('p','Asteroid Miner','u',0,'tok','42');",
+        )
+        .unwrap();
+        let s = crate::new_state(conn, true);
+        poll_bugs(&s, 1).await; // first run: only remembers where the channel is
+        assert_eq!(s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        poll_bugs(&s, 1).await;
+        let tasks: Vec<(String, String, String, i64)> = {
+            let db = s.db.lock().unwrap();
+            let mut st = db.prepare("SELECT title, category, ref, votes FROM tasks ORDER BY num").unwrap();
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(tasks.len(), 2, "{tasks:?}");
+        assert_eq!(tasks[0], ("Bug: Laser doesn't fire when overheated".into(), "testing".into(), "discord-msg/101".into(), 3));
+        assert_eq!(tasks[1].0, "Bug: fell through the floor in sector 2");
+        // Polling again doesn't duplicate; 👍 count refreshes (round 0 checks votes).
+        poll_bugs(&s, 0).await;
+        assert_eq!(s.db.lock().unwrap().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        assert_eq!(s.db.lock().unwrap().query_row("SELECT votes FROM tasks WHERE ref='discord-msg/101'", [], |r| r.get::<_, i64>(0)).unwrap(), 5);
+        // Finishing the task replies once.
+        s.db.lock().unwrap().execute("UPDATE tasks SET status='done' WHERE ref='discord-msg/101'", []).unwrap();
+        poll_bugs(&s, 1).await;
+        poll_bugs(&s, 1).await;
+        let r = replies.lock().unwrap().clone();
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].contains("Fixed (task #1)") && r[0].contains(r#""message_id":"101""#), "{}", r[0]);
+        let status: String = s.db.lock().unwrap().query_row("SELECT discord_bug_status FROM projects", [], |r| r.get(0)).unwrap();
+        assert!(status.starts_with("ok|"), "{status}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

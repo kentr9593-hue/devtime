@@ -10,9 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-fn on_path(name: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file() || d.join(format!("{name}.exe")).is_file()))
-}
+use crate::system::{hide_console, on_path};
 
 const SEGMENT: u64 = 5;
 
@@ -82,14 +80,6 @@ pub fn status(root: &Path) -> Status {
     }
 }
 
-fn hide_window(_c: &mut Command) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        _c.creation_flags(0x0800_0000);
-    }
-}
-
 /// Start (or restart) the background buffer keeping the last `seconds`.
 /// `portal`: record through the desktop's screen-share prompt instead of capturing the screen directly
 /// (gpu-screen-recorder only). `audio`: include what's playing on the computer (gpu-screen-recorder only).
@@ -151,7 +141,7 @@ pub fn start(root: &Path, seconds: u64, portal: bool, audio: bool) -> Result<(),
             .args(["-f", "segment", "-segment_time", &SEGMENT.to_string(), "-segment_wrap", &wrap, "-reset_timestamps", "1"])
             .arg(dir.join("buf%03d.ts"));
         c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-        hide_window(&mut c);
+        hide_console(&mut c);
         let mut child = c.spawn().map_err(|e| format!("couldn't start ffmpeg: {e}"))?;
         if let Some(err) = child.stderr.take() {
             std::thread::spawn(move || {
@@ -248,7 +238,7 @@ pub fn save(root: &Path, name: &str) -> Result<String, String> {
             std::fs::write(&list, parts.iter().map(|p| format!("file '{}'\n", p.display().to_string().replace('\'', "'\\''"))).collect::<String>()).map_err(|e| e.to_string())?;
             let mut c = Command::new("ffmpeg");
             c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list).args(["-c", "copy", "-movflags", "+faststart"]).arg(&out);
-            hide_window(&mut c);
+            hide_console(&mut c);
             let res = c.output().map_err(|e| e.to_string())?;
             if !res.status.success() {
                 return Err(format!("ffmpeg couldn't join the clip: {}", String::from_utf8_lossy(&res.stderr).lines().last().unwrap_or("")));
@@ -327,7 +317,7 @@ pub fn export(root: &Path, file: &str, start: f64, end: f64, vertical: bool, gif
         c.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an"]);
     }
     c.arg(&out);
-    hide_window(&mut c);
+    hide_console(&mut c);
     let res = c.output().map_err(|e| e.to_string())?;
     if !res.status.success() {
         return Err(format!("ffmpeg failed: {}", String::from_utf8_lossy(&res.stderr).lines().last().unwrap_or("")));
@@ -344,7 +334,7 @@ pub fn duration(root: &Path, file: &str) -> Option<f64> {
     let src = safe_file(root, file).ok()?;
     let mut c = Command::new("ffprobe");
     c.args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(&src);
-    hide_window(&mut c);
+    hide_console(&mut c);
     let out = c.output().ok()?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
