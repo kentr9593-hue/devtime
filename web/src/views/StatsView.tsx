@@ -531,7 +531,7 @@ function roundedTop(x: number, y: number, w: number, h: number, r: number) {
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 }
 
-/** Unity editor numbers (from the Devtime Unity package): time spent waiting, play testing, builds, errors. */
+/** Unity editor numbers (from the Logbook Unity package): time spent waiting, play testing, builds, errors. */
 function UnityPanel({ from, to, people, tracked }: { from: number; to: number; people: (string | undefined)[] | null; tracked: number }) {
   // Builds use 90 days so the size history has something to compare against.
   const since = useMemo(() => Math.min(from, addDays(startOfDay(Date.now()), -90)), [from]);

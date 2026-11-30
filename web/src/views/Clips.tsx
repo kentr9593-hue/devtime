@@ -20,7 +20,7 @@ export function ClipsList() {
   const load = () => void clipList().then(setFiles).catch(() => setFiles([]));
   useEffect(load, [clips.saved]);
 
-  if (!isDesktop) return <Empty>Clips are saved on the computer that recorded them; open the Devtime app there.</Empty>;
+  if (!isDesktop) return <Empty>Clips are saved on the computer that recorded them; open the Logbook app there.</Empty>;
   return (
     <div className="stack">
       <p className="desc">

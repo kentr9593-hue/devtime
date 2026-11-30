@@ -1,4 +1,4 @@
-//! Devtime sync server: accounts, projects, tasks and time sessions in one SQLite file.
+//! Logbook sync server: accounts, projects, tasks and time sessions in one SQLite file.
 //! Runs standalone (`devtime-server`) or embedded inside the desktop app ("host mode").
 
 use rand_core::OsRng;

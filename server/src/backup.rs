@@ -179,19 +179,19 @@ pub async fn daily_loop(db_path: PathBuf) {
 /// Check that `name` is one of our backup files (no paths, no tricks) and return its full path.
 pub fn path_of(db_path: &Path, name: &str) -> Result<PathBuf, String> {
     if name.contains(['/', '\\']) || Kind::of(name).is_none() {
-        return Err("not a Devtime backup".into());
+        return Err("not a Logbook backup".into());
     }
     let p = dir(db_path).join(name);
     if !p.is_file() {
         return Err("that backup doesn't exist anymore".into());
     }
-    // Make sure it's a real Devtime database before it replaces the live one.
+    // Make sure it's a real Logbook database before it replaces the live one.
     let c = Connection::open_with_flags(&p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
     let ok: i64 = c
         .query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('users','sessions','projects')", [], |r| r.get(0))
         .map_err(|e| format!("that backup can't be read: {e}"))?;
     if ok < 3 {
-        return Err("that file isn't a Devtime database".into());
+        return Err("that file isn't a Logbook database".into());
     }
     Ok(p)
 }

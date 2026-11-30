@@ -1,4 +1,4 @@
-// Events from the Devtime Unity package (play mode, compile/reload waits, builds, errors, scenes, assets).
+// Events from the Logbook Unity package (play mode, compile/reload waits, builds, errors, scenes, assets).
 // Play mode switches the category to Testing; scenes and saved assets go into "worked on"; waits, builds,
 // errors and play-mode stretches are saved on the server so Stats can show them for the whole team.
 import { useEffect, useState, useSyncExternalStore } from 'react';

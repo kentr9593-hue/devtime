@@ -34,7 +34,7 @@ export function WrappedView({ year, onClose, onShare }: { year: number; onClose:
         </button>
         {err && <p className="err">{err}</p>}
         {data === undefined && !err && <p className="dim">Adding up {year}…</p>}
-        {data === null && <p>This server is too old for Wrapped. Ask the host to update Devtime.</p>}
+        {data === null && <p>This server is too old for Wrapped. Ask the host to update Logbook.</p>}
         {card && (
           <>
             <div className="wrapped-card" key={card.id}>

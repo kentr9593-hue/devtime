@@ -1,8 +1,8 @@
-//! "Remove everything": the app plus every file and folder Devtime or its installer created.
+//! "Remove everything": the app plus every file and folder Logbook or its installer created.
 //! Used by Settings → About → Uninstall and by `devtime --uninstall` (Mac/Linux).
 //!
 //! The app can't delete itself (or its open data files) while it runs, so the deleting is done
-//! by a small background script that waits for Devtime to quit first.
+//! by a small background script that waits for Logbook to quit first.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -17,13 +17,13 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(fallback))
 }
 
-/// The source-code folder (only exists if Devtime was built from source).
+/// The source-code folder (only exists if Logbook was built from source).
 pub fn code_folder() -> Option<PathBuf> {
     let d = home().join("devtime");
     (d.join(".git").is_dir() && d.join("src-tauri").is_dir()).then_some(d)
 }
 
-/// Every Devtime file/folder on this computer that exists right now.
+/// Every Logbook file/folder on this computer that exists right now.
 pub fn targets(include_code: bool) -> Vec<PathBuf> {
     let h = home();
     let mut v: Vec<PathBuf> = Vec::new();
@@ -95,7 +95,7 @@ fn hypr_conf() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("hypr/hyprland.conf")
 }
 
-/// True if the Hyprland config has Devtime's start/stop key or start-at-login lines.
+/// True if the Hyprland config has Logbook's start/stop key or start-at-login lines.
 pub fn has_hyprland_lines() -> bool {
     std::fs::read_to_string(hypr_conf()).is_ok_and(|t| t.lines().any(is_devtime_line))
 }
@@ -105,7 +105,7 @@ fn is_devtime_line(l: &str) -> bool {
     l.contains("devtime --toggle") || l.contains("devtime --hidden") || l.contains("devtime --clip")
 }
 
-/// Remove Devtime's lines from the Hyprland config (leaves everything else as it was).
+/// Remove Logbook's lines from the Hyprland config (leaves everything else as it was).
 fn remove_hyprland_lines() {
     let path = hypr_conf();
     let Ok(text) = std::fs::read_to_string(&path) else { return };
@@ -174,17 +174,17 @@ pub fn run(include_code: bool) -> Result<(), String> {
 /// `devtime --uninstall` in a terminal (Mac/Linux).
 pub fn cli() {
     if cfg!(windows) {
-        println!("On Windows, uninstall Devtime from Settings → Apps, or in Devtime: Settings → About → Uninstall.");
+        println!("On Windows, uninstall Logbook from Settings → Apps, or in Logbook: Settings → About → Uninstall.");
         return;
     }
     let include_code = std::env::args().any(|a| a == "--include-code");
     let paths = targets(include_code);
-    println!("This removes Devtime and everything it saved on this computer:");
+    println!("This removes Logbook and everything it saved on this computer:");
     for p in &paths {
         println!("  {}", p.display());
     }
     if has_hyprland_lines() {
-        println!("  + Devtime's two lines in {}", hypr_conf().display());
+        println!("  + Logbook's two lines in {}", hypr_conf().display());
     }
     if let (Some(c), false) = (code_folder(), include_code) {
         println!("Kept: the code folder {} (add --include-code to delete it too).", c.display());
@@ -199,7 +199,7 @@ pub fn cli() {
         println!("Cancelled. Nothing was deleted.");
         return;
     }
-    // Close a running Devtime first (not this process, which is also called devtime).
+    // Close a running Logbook first (not this process, which is also called devtime).
     let me = std::process::id().to_string();
     if let Ok(out) = Command::new("pgrep").args(["-x", "devtime"]).output() {
         for pid in String::from_utf8_lossy(&out.stdout).split_whitespace().filter(|p| *p != me) {
@@ -214,5 +214,5 @@ pub fn cli() {
             println!("Couldn't delete {}: {e}", p.display());
         }
     }
-    println!("Done. Devtime is completely removed.");
+    println!("Done. Logbook is completely removed.");
 }

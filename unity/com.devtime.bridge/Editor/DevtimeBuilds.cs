@@ -1,4 +1,4 @@
-// Tells Devtime about each player build: platform, result, size and how long it took.
+// Tells Logbook about each player build: platform, result, size and how long it took.
 using System.IO;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;

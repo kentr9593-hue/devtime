@@ -1,4 +1,4 @@
-// Extra programs Devtime can need, with what each one does, its official page, and the install command per system.
+// Extra programs Logbook can need, with what each one does, its official page, and the install command per system.
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { openUrl, type PlatformInfo } from './platform';
 import { CopyCommand } from './ui';
@@ -7,7 +7,7 @@ type System = 'arch' | 'debian' | 'fedora' | 'macos' | 'windows';
 
 interface Helper {
   name: string;
-  /** What it is and why Devtime needs it, in plain words. */
+  /** What it is and why Logbook needs it, in plain words. */
   what: string;
   url: string;
   commands: Partial<Record<System, string>>;
@@ -29,7 +29,7 @@ function helper(id: string, info: PlatformInfo): Helper | null {
     case 'xprintidle':
       return {
         name: 'xprintidle',
-        what: 'A tiny open-source program that reports how long it has been since you last touched the keyboard or mouse. Devtime uses it to pause the timer when you walk away. Only X11 desktops need it; Wayland desktops (like Hyprland) have this built in.',
+        what: 'A tiny open-source program that reports how long it has been since you last touched the keyboard or mouse. Logbook uses it to pause the timer when you walk away. Only X11 desktops need it; Wayland desktops (like Hyprland) have this built in.',
         url: 'https://github.com/g0hl1n/xprintidle',
         commands: {
           arch: 'sudo pacman -S --needed xprintidle',
@@ -40,7 +40,7 @@ function helper(id: string, info: PlatformInfo): Helper | null {
     case 'xdotool':
       return {
         name: 'xdotool',
-        what: 'A small open-source tool that can tell which window is in front. Devtime uses it on X11 desktops to see which app you are in, for Focus app mode and Switch category by app. It only reads the window name.',
+        what: 'A small open-source tool that can tell which window is in front. Logbook uses it on X11 desktops to see which app you are in, for Focus app mode and Switch category by app. It only reads the window name.',
         url: 'https://github.com/jordansissel/xdotool',
         commands: {
           arch: 'sudo pacman -S --needed xdotool',
@@ -52,8 +52,8 @@ function helper(id: string, info: PlatformInfo): Helper | null {
       return {
         name: 'mako (notifications)',
         what: info.hyprland
-          ? "A lightweight open-source notification service for Wayland. It's the program that actually draws pop-up notifications on screen. Hyprland doesn't come with one, so without it Devtime's reminders can't appear. The command installs it, makes it start when you log in, and starts it now."
-          : "A lightweight open-source notification service for Wayland. It's the program that actually draws pop-up notifications on screen; without one, Devtime's reminders can't appear. After installing, add mako to your desktop's startup programs.",
+          ? "A lightweight open-source notification service for Wayland. It's the program that actually draws pop-up notifications on screen. Hyprland doesn't come with one, so without it Logbook's reminders can't appear. The command installs it, makes it start when you log in, and starts it now."
+          : "A lightweight open-source notification service for Wayland. It's the program that actually draws pop-up notifications on screen; without one, Logbook's reminders can't appear. After installing, add mako to your desktop's startup programs.",
         url: 'https://github.com/emersion/mako',
         commands: info.hyprland
           ? {
@@ -70,21 +70,21 @@ function helper(id: string, info: PlatformInfo): Helper | null {
     case 'grim':
       return {
         name: 'grim',
-        what: 'A small open-source screenshot tool for Wayland desktops like Hyprland and Sway. Devtime uses it to take the timelapse screenshots. It only runs while Timelapse is on and you are tracking.',
+        what: 'A small open-source screenshot tool for Wayland desktops like Hyprland and Sway. Logbook uses it to take the timelapse screenshots. It only runs while Timelapse is on and you are tracking.',
         url: 'https://sr.ht/~emersion/grim/',
         commands: { arch: 'sudo pacman -S --needed grim', debian: 'sudo apt-get install -y grim', fedora: 'sudo dnf install -y grim' },
       };
     case 'scrot':
       return {
         name: 'scrot',
-        what: 'A small open-source screenshot tool for X11 desktops. Devtime uses it to take the timelapse screenshots. It only runs while Timelapse is on and you are tracking.',
+        what: 'A small open-source screenshot tool for X11 desktops. Logbook uses it to take the timelapse screenshots. It only runs while Timelapse is on and you are tracking.',
         url: 'https://github.com/resurrecting-open-source-projects/scrot',
         commands: { arch: 'sudo pacman -S --needed scrot', debian: 'sudo apt-get install -y scrot', fedora: 'sudo dnf install -y scrot' },
       };
     case 'ffmpeg':
       return {
         name: 'FFmpeg',
-        what: 'The standard free, open-source video tool. Devtime uses it to turn a day of timelapse screenshots into an .mp4 video, and for instant-replay clips (recording on Windows and Mac, and trimming, vertical and GIF exports everywhere). Your screenshots and clips are kept even without it.',
+        what: 'The standard free, open-source video tool. Logbook uses it to turn a day of timelapse screenshots into an .mp4 video, and for instant-replay clips (recording on Windows and Mac, and trimming, vertical and GIF exports everywhere). Your screenshots and clips are kept even without it.',
         url: 'https://ffmpeg.org/download.html',
         commands: {
           arch: 'sudo pacman -S --needed ffmpeg',
@@ -97,14 +97,14 @@ function helper(id: string, info: PlatformInfo): Helper | null {
     case 'gpu-screen-recorder':
       return {
         name: 'GPU Screen Recorder',
-        what: 'A free, open-source screen recorder for Linux (like NVIDIA ShadowPlay) that records with your graphics card, so it barely costs any performance. Devtime runs it in replay mode: it keeps only the last minute or so in memory, and nothing is saved until you press Clip that. Works on Wayland (Hyprland) and X11, with NVIDIA, AMD and Intel.',
+        what: 'A free, open-source screen recorder for Linux (like NVIDIA ShadowPlay) that records with your graphics card, so it barely costs any performance. Logbook runs it in replay mode: it keeps only the last minute or so in memory, and nothing is saved until you press Clip that. Works on Wayland (Hyprland) and X11, with NVIDIA, AMD and Intel.',
         url: 'https://git.dec05eba.com/gpu-screen-recorder/about/',
         commands: { arch: 'sudo pacman -S --needed gpu-screen-recorder' },
       };
     case 'tailscale':
       return {
         name: 'Tailscale',
-        what: "A free app (from the company Tailscale) that links your computers into a private network, so your friends' Devtime can reach the host from other houses with no router setup. Install it on every computer that uses Devtime and sign in. After the command finishes, it prints a link: open it to sign in.",
+        what: "A free app (from the company Tailscale) that links your computers into a private network, so your friends' Logbook can reach the host from other houses with no router setup. Install it on every computer that uses Logbook and sign in. After the command finishes, it prints a link: open it to sign in.",
         url: 'https://tailscale.com/download',
         commands: {
           arch: 'sudo pacman -S --needed tailscale && sudo systemctl enable --now tailscaled && sudo tailscale up',
@@ -118,7 +118,7 @@ function helper(id: string, info: PlatformInfo): Helper | null {
 }
 
 /**
- * A box explaining a program Devtime needs: what it does, a link to its official page, and the
+ * A box explaining a program Logbook needs: what it does, a link to its official page, and the
  * install command for this computer with a Copy button.
  */
 export function InstallHelp({ id, info, onRecheck }: { id: string; info: PlatformInfo; onRecheck?: () => void }) {

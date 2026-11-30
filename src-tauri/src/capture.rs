@@ -107,7 +107,7 @@ pub fn clip_open(app: AppHandle, file: Option<String>) -> Result<(), String> {
     system::open_path(&target)
 }
 
-/// Post a clip to the project's Discord channel. It goes through the Devtime server, which holds the
+/// Post a clip to the project's Discord channel. It goes through the Logbook server, which holds the
 /// webhook link, so teammates can post clips without seeing it.
 #[tauri::command]
 pub async fn clip_post(app: AppHandle, server: String, token: String, project: String, file: String, message: String) -> Result<(), String> {
@@ -119,7 +119,7 @@ pub async fn clip_post(app: AppHandle, server: String, token: String, project: S
     post_file(bytes, &file, &server, &token, &project, &message).await
 }
 
-/// Send a file to the project's Discord channel through the Devtime server (which holds the webhook link).
+/// Send a file to the project's Discord channel through the Logbook server (which holds the webhook link).
 async fn post_file(bytes: Vec<u8>, name: &str, server: &str, token: &str, project: &str, message: &str) -> Result<(), String> {
     let url = format!("{}/api/projects/{}/discord/file", server.trim_end_matches('/'), project);
     let res = system::HTTP

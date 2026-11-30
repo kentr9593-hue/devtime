@@ -42,7 +42,7 @@ pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
     Ok(UpdateInfo { current, latest, available, url })
 }
 
-/// Install the newest version. Devtime closes and reopens on its own when it's done.
+/// Install the newest version. Logbook closes and reopens on its own when it's done.
 #[tauri::command]
 pub async fn run_update(app: AppHandle) -> Result<String, String> {
     if cfg!(windows) {
@@ -65,7 +65,7 @@ pub async fn run_update(app: AppHandle) -> Result<String, String> {
         Ok(exe.display().to_string())
     } else {
         // Same as running `devtime-update`: the installer downloads the new app, closes this one,
-        // installs it and opens it again. It keeps running after Devtime closes.
+        // installs it and opens it again. It keeps running after Logbook closes.
         // It's the installer attached to the newest release (releases made before it was attached
         // don't have one, so then the main branch's copy is used).
         let log = std::env::temp_dir().join("devtime-update.log");

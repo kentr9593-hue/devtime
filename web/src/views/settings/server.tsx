@@ -187,7 +187,7 @@ function Backups({ onRestored }: { onRestored: (h: HostStatus) => void }) {
     <Panel title="Backups">
       <p className="desc">
         A copy of everyone’s data is saved automatically once a day while this computer hosts. The last 7 daily copies are kept, in a <b>backups</b> folder next to the database. Restoring
-        replaces the current data with a backup. Devtime saves a copy of the current data first, so a restore can be undone.
+        replaces the current data with a backup. Logbook saves a copy of the current data first, so a restore can be undone.
       </p>
       <Row k="Last backup" sub={newest ? `${new Date(newest.created).toLocaleString()} · ${list!.length} saved` : 'The first one is made a few seconds after hosting starts.'}>
         <b className={newest ? 'ok' : 'dim'}>{newest ? ago(newest.created) : 'none yet'}</b>
@@ -223,7 +223,7 @@ function Backups({ onRestored }: { onRestored: (h: HostStatus) => void }) {
                       void run(async () => {
                         onRestored(await backupRestore(b.name));
                         await refresh(true);
-                      }, 'Restored. Everyone’s Devtime picks up the restored data within a few seconds.')
+                      }, 'Restored. Everyone’s Logbook picks up the restored data within a few seconds.')
                     }
                   >
                     {busy ? 'Restoring…' : 'Restore'}

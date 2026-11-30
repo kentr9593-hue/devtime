@@ -104,7 +104,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, data: CardData, format: 
     text(h, pad, y, 34, c.dim, 500);
     y += 58;
   }
-  const foot = [data.name, 'Devtime'].filter(Boolean).join(' · ');
+  const foot = [data.name, 'Logbook'].filter(Boolean).join(' · ');
   text(foot, W / 2, H - 60, 30, c.dim, 500, 'center');
 }
 

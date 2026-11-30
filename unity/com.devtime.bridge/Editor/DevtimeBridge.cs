@@ -1,8 +1,8 @@
-// Sends what the Unity Editor is doing to the Devtime app on this computer:
+// Sends what the Unity Editor is doing to the Logbook app on this computer:
 // play mode, compile / domain reload / enter-play waits, builds, console error counts, scenes and saved assets.
-// Devtime writes its port and a random token to unity-bridge.json in its app data folder; we read that
+// Logbook writes its port and a random token to unity-bridge.json in its app data folder; we read that
 // and POST JSON events to http://127.0.0.1:<port>/event. Events wait in SessionState (which survives
-// domain reloads) until Devtime has them, so nothing is lost when scripts recompile.
+// domain reloads) until Logbook has them, so nothing is lost when scripts recompile.
 
 using System;
 using System.Collections.Generic;
@@ -34,7 +34,7 @@ namespace Devtime.Bridge
         const string BuildKey = "Devtime.BuildStart";
         const int MaxQueue = 500;
 
-        /// <summary>Shown in Preferences → Devtime.</summary>
+        /// <summary>Shown in Preferences → Logbook.</summary>
         public static string Status { get; private set; } = "Starting…";
         public static DateTime LastSent { get; private set; }
 
@@ -59,7 +59,7 @@ namespace Devtime.Bridge
         static DevtimeBridge()
         {
             // A request that was in flight when the domain reloaded never finished: send it again.
-            // (Devtime ignores events it already has, by id.)
+            // (Logbook ignores events it already has, by id.)
             var inflight = SessionState.GetString(InflightKey, "");
             if (inflight.Length > 0)
             {
@@ -224,15 +224,15 @@ namespace Devtime.Bridge
                 {
                     SessionState.SetString(InflightKey, "");
                     LastSent = DateTime.Now;
-                    Status = "Connected to Devtime";
+                    Status = "Connected to Logbook";
                 }
                 else
                 {
-                    // Put the batch back in front of anything queued meanwhile, and look for Devtime again.
+                    // Put the batch back in front of anything queued meanwhile, and look for Logbook again.
                     var queue = SessionState.GetString(QueueKey, "");
                     SessionState.SetString(QueueKey, queue.Length > 0 ? requestBatch + "\n" + queue : requestBatch);
                     SessionState.SetString(InflightKey, "");
-                    Status = request.responseCode == 401 ? "Devtime restarted; reconnecting…" : "Devtime isn't running (open it to track Unity)";
+                    Status = request.responseCode == 401 ? "Logbook restarted; reconnecting…" : "Logbook isn't running (open it to track Unity)";
                     port = 0;
                     nextSend = now + 10;
                 }
@@ -244,7 +244,7 @@ namespace Devtime.Bridge
 
             if (!Enabled)
             {
-                Status = "Paused (turned off in Preferences → Devtime)";
+                Status = "Paused (turned off in Preferences → Logbook)";
                 return;
             }
             if (now < nextSend) return;
@@ -260,7 +260,7 @@ namespace Devtime.Bridge
             if (pending.Length == 0) return;
             if (!FindDevtime())
             {
-                Status = "Devtime isn't running (open it to track Unity)";
+                Status = "Logbook isn't running (open it to track Unity)";
                 nextSend = now + 10;
                 return;
             }
@@ -283,7 +283,7 @@ namespace Devtime.Bridge
             request.SendWebRequest();
         }
 
-        // ---------- finding Devtime ----------
+        // ---------- finding Logbook ----------
         [Serializable]
         class BridgeFile
         {
@@ -338,7 +338,7 @@ namespace Devtime.Bridge
             }
         }
 
-        /// <summary>Preferences → Devtime → Send test.</summary>
+        /// <summary>Preferences → Logbook → Send test.</summary>
         public static void SendTest()
         {
             port = 0;

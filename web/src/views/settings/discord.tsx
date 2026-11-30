@@ -48,7 +48,7 @@ export function DiscordSettings() {
         day. Short breaks and switching categories don’t count as stopping. The host computer sends them, so it needs to be on.
       </p>
       {!isOwner ? (
-        <p className={project.discord_set ? 'ok' : 'dim'}>{project.discord_set ? 'Discord updates are on for this project.' : 'Not set up. The project owner can turn this on in their Devtime.'}</p>
+        <p className={project.discord_set ? 'ok' : 'dim'}>{project.discord_set ? 'Discord updates are on for this project.' : 'Not set up. The project owner can turn this on in their Logbook.'}</p>
       ) : (
         <>
           <details className="howto" open={!project.discord_webhook}>
@@ -59,7 +59,7 @@ export function DiscordSettings() {
                 Go to <b>Integrations</b> → <b>Webhooks</b> → <b>New Webhook</b>.
               </li>
               <li>
-                Click the new webhook, optionally rename it to “Devtime”, then click <b>Copy Webhook URL</b>.
+                Click the new webhook, optionally rename it to “Logbook”, then click <b>Copy Webhook URL</b>.
               </li>
               <li>Paste it below and click Save. Anyone with the link can post to that channel, so don’t share it.</li>
             </ol>
@@ -122,7 +122,7 @@ function BugChannel({ projectId }: { projectId: string }) {
     <Panel title="Bug reports channel → tasks" right={on ? <span className="chip">On</span> : undefined}>
       <p className="desc">
         Every message in a Discord channel you pick (like #bug-reports) becomes a Testing task, including reports from playtesters’ in-game F8 window. 👍 reactions on a report show up as votes on its task, and
-        when you finish the task, Devtime replies “✅ Fixed” to the report so the person who found it knows. Replies to a report don’t make new tasks. The host computer checks the channel every minute.
+        when you finish the task, Logbook replies “✅ Fixed” to the report so the person who found it knows. Replies to a report don’t make new tasks. The host computer checks the channel every minute.
       </p>
       <details className="howto" open={!on}>
         <summary>Set it up (5 minutes, once)</summary>
@@ -132,10 +132,10 @@ function BugChannel({ projectId }: { projectId: string }) {
             <a href="#" onClick={(e) => { e.preventDefault(); void openUrl('https://discord.com/developers/applications'); }}>
               discord.com/developers/applications
             </a>{' '}
-            → <b>New Application</b>, name it “Devtime”, and click Create.
+            → <b>New Application</b>, name it “Logbook”, and click Create.
           </li>
           <li>
-            Open <b>Bot</b> on the left. Turn on <b>Message Content Intent</b> and save. Click <b>Reset Token</b>, copy the token and paste it below. (It’s a password for the bot: don’t share it. Devtime
+            Open <b>Bot</b> on the left. Turn on <b>Message Content Intent</b> and save. Click <b>Reset Token</b>, copy the token and paste it below. (It’s a password for the bot: don’t share it. Logbook
             never shows it again.)
           </li>
           <li>

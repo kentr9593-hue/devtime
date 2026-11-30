@@ -43,7 +43,7 @@ export async function syncTodos(force = false) {
   try {
     const found = await scanTodos(folder);
     const snapKey = `devtime.todos.${pid}`;
-    // Every TODO that ever became a task here, so deleting the task in Devtime doesn't bring it back.
+    // Every TODO that ever became a task here, so deleting the task in Logbook doesn't bring it back.
     const snap = loadRaw<Record<string, 1>>(snapKey, {});
     const tasks = new Map(st.tasks.filter(isTodoTask).map((t) => [key(t.title), t]));
     const inCode = new Set<string>();

@@ -11,7 +11,7 @@ pub fn set_tray_title(app: AppHandle, title: String) {
     if let Some(tray) = app.tray_by_id("main") {
         // Shows next to the menu bar icon on macOS (and as the indicator label on some Linux bars).
         let _ = tray.set_title(if title.is_empty() { None } else { Some(title.as_str()) });
-        let _ = tray.set_tooltip(Some(if title.is_empty() { "Devtime — not tracking".to_string() } else { format!("Devtime — {title}") }));
+        let _ = tray.set_tooltip(Some(if title.is_empty() { "Logbook — not tracking".to_string() } else { format!("Logbook — {title}") }));
     }
 }
 
@@ -106,8 +106,8 @@ pub(crate) fn build_menu(app: &AppHandle, st: Option<&TrayState>) -> tauri::Resu
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "show", "Open Devtime", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "Quit Devtime", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "show", "Open Logbook", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Quit Logbook", true, None::<&str>)?)?;
     Ok(menu)
 }
 

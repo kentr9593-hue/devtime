@@ -1,5 +1,5 @@
 // Two-way sync with a task board kept in Obsidian (Kanban plugin format: "## Backlog / ## Doing / ## Done" lists of "- [ ] card").
-// Cards on the board become Devtime tasks. Moving a card moves the task, and finishing a task in Devtime moves its card to Done.
+// Cards on the board become Logbook tasks. Moving a card moves the task, and finishing a task in Logbook moves its card to Done.
 import { useSyncExternalStore } from 'react';
 import { boardRead, boardWrite, isDesktop } from './platform';
 import { getSettings } from './settings';
@@ -25,7 +25,7 @@ export interface Lane {
   status: Status;
 }
 
-/** Which Devtime status a list on the board stands for, from its name. */
+/** Which Logbook status a list on the board stands for, from its name. */
 export function laneStatus(name: string): Status {
   if (/done|complete|finished|shipped|closed/i.test(name)) return 'done';
   if (/doing|progress|wip|now|current|active|working/i.test(name)) return 'doing';
@@ -139,7 +139,7 @@ export async function syncBoard(force = false) {
       if (!k) continue;
       const task = tasks.get(k);
       if (!task) {
-        // New on the board → add it (unless it was synced before and then deleted in Devtime).
+        // New on the board → add it (unless it was synced before and then deleted in Logbook).
         if (!(k in snap)) {
           creates.push({ title: parsed.title, category: parsed.category, status: card.status, estimate_min: parsed.estimate_min });
           snap[k] = card.status;

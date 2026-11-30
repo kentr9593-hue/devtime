@@ -16,7 +16,7 @@ export function ClipsPage() {
   const [key, setKey] = useState(s.clipHotkey);
   const [, force] = useState(0);
   useEffect(() => void refreshClips(), [s.clips]);
-  if (!isDesktop) return <Panel title="Clips"><p className="dim">Clips record this computer’s screen, so they’re only in the Devtime app.</p></Panel>;
+  if (!isDesktop) return <Panel title="Clips"><p className="dim">Clips record this computer’s screen, so they’re only in the Logbook app.</p></Panel>;
   if (!info) return null;
   const st = clips.status;
   const wayland = !!info.wayland;
@@ -30,7 +30,7 @@ export function ClipsPage() {
     <>
       <Panel title="Instant replay" right={<OnOff value={s.clips} onChange={(clips) => setSettings({ clips })} />}>
         <p className="desc">
-          Like the replay button on a console: while it’s on, Devtime keeps the last {s.clipSeconds} seconds of your screen in memory. When something cool or broken happens, press the clip key and those
+          Like the replay button on a console: while it’s on, Logbook keeps the last {s.clipSeconds} seconds of your screen in memory. When something cool or broken happens, press the clip key and those
           seconds are saved as a video. Nothing is saved until you clip, and old footage is thrown away as new footage comes in. Saved clips are in <b>History → Clips</b>, where you can trim them, make a
           vertical (9:16) version for TikTok/Shorts or a GIF, post them to Discord, or turn one into a bug task.
         </p>
@@ -85,7 +85,7 @@ export function ClipsPage() {
             </Row>
           </>
         )}
-        {info.os === 'macos' && s.clips && <p className="desc">Mac: the first recording asks for <b>Screen Recording</b> permission for Devtime (System Settings → Privacy &amp; Security). Allow it, then turn Clips off and on again.</p>}
+        {info.os === 'macos' && s.clips && <p className="desc">Mac: the first recording asks for <b>Screen Recording</b> permission for Logbook (System Settings → Privacy &amp; Security). Allow it, then turn Clips off and on again.</p>}
         {(info.os === 'windows' || info.os === 'macos' || (linux && !gsr && !st?.missing)) && (
           <p className="desc">This uses FFmpeg to record the main screen without sound. It runs on the processor (CPU), so on slower computers you may notice it in games; turn Clips off when you don’t need it.</p>
         )}

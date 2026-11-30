@@ -36,7 +36,7 @@ export function SteamSettings() {
   if (project.steam_set === undefined) {
     return (
       <Panel title="Steam wishlists">
-        <p className="desc">The host is running an older Devtime. Update the host to use Steam wishlists.</p>
+        <p className="desc">The host is running an older Logbook. Update the host to use Steam wishlists.</p>
       </Panel>
     );
   }
@@ -69,7 +69,7 @@ export function SteamSettings() {
             Go to {link('https://partner.steamgames.com/pub/groups/', 'partner.steamgames.com → Users & Permissions → Manage Groups')} and click <b>Create Financial API Group</b>.
           </li>
           <li>
-            Open the new group. Its page shows a <b>Web API key</b>. Copy it and paste it below. It's a password for your sales data: don't share it. Devtime keeps it on the host and never shows it again.
+            Open the new group. Its page shows a <b>Web API key</b>. Copy it and paste it below. It's a password for your sales data: don't share it. Logbook keeps it on the host and never shows it again.
           </li>
           <li>Optional but safer: on the same page, limit the key to the host computer's internet address.</li>
         </ol>
@@ -86,7 +86,7 @@ export function SteamSettings() {
           Save
         </button>
         {project.steam_set && (
-          <button className="btn" disabled={busy} onClick={() => void save({ steam_key: '' }, 'Key removed. Devtime no longer asks Steam.')}>
+          <button className="btn" disabled={busy} onClick={() => void save({ steam_key: '' }, 'Key removed. Logbook no longer asks Steam.')}>
             Remove
           </button>
         )}

@@ -59,7 +59,7 @@ pub(crate) fn post(url: String, content: String) {
 }
 
 pub(crate) async fn send(url: &str, content: &str) -> Result<(), String> {
-    let body = serde_json::json!({ "content": content, "username": "Devtime", "allowed_mentions": { "parse": [] } }).to_string();
+    let body = serde_json::json!({ "content": content, "username": "Logbook", "allowed_mentions": { "parse": [] } }).to_string();
     let res = reqwest::Client::new()
         .post(url)
         .header("Content-Type", "application/json")
@@ -77,7 +77,7 @@ pub(crate) async fn send(url: &str, content: &str) -> Result<(), String> {
 
 /// Post a message with one attached file (a clip, GIF or screenshot).
 pub(crate) async fn send_file(url: &str, content: &str, name: &str, mime: &str, bytes: Vec<u8>) -> Result<(), String> {
-    let payload = serde_json::json!({ "content": content, "username": "Devtime", "allowed_mentions": { "parse": [] } }).to_string();
+    let payload = serde_json::json!({ "content": content, "username": "Logbook", "allowed_mentions": { "parse": [] } }).to_string();
     let part = reqwest::multipart::Part::bytes(bytes).file_name(name.to_string()).mime_str(mime).map_err(|e| e.to_string())?;
     let form = reqwest::multipart::Form::new().text("payload_json", payload).part("files[0]", part);
     let res = reqwest::Client::new()
@@ -278,7 +278,7 @@ pub(crate) async fn run(s: Arc<Inner>) {
 // ---------- bug reports channel → tasks ----------
 // The project owner adds a Discord bot (with the Message Content intent) to the server and picks a
 // channel. Every minute the host reads new messages there: each report (from a person, or from the
-// in-game Devtime Bug Reporter) becomes a Testing task, 👍 reactions count as votes, and when the task
+// in-game Logbook Bug Reporter) becomes a Testing task, 👍 reactions count as votes, and when the task
 // is finished the bot replies "✅ Fixed" to the report.
 
 const API: &str = "https://discord.com/api/v10";
@@ -298,7 +298,7 @@ struct BugChannel {
 /// A task title from a report: the reporter's own words, first line, without Discord formatting.
 pub(crate) fn report_title(content: &str) -> String {
     let lines: Vec<&str> = content.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    // Devtime Bug Reporter: "🐞 **Bug report** from Sam · Game 1.0" then "> what happened"
+    // Logbook Bug Reporter: "🐞 **Bug report** from Sam · Game 1.0" then "> what happened"
     let pick = lines.iter().find(|l| l.starts_with('>')).copied().or_else(|| lines.iter().find(|l| !l.starts_with("🐞")).copied()).or(lines.first().copied()).unwrap_or("");
     let clean: String = pick.trim_start_matches('>').replace(['*', '`', '_'], "").replace('\u{200b}', "").trim().to_string();
     let mut t: String = clean.chars().take(90).collect();
@@ -316,7 +316,7 @@ async fn discord_get(token: &str, path: &str) -> Result<serde_json::Value, Strin
     let res = reqwest::Client::new()
         .get(format!("{}{path}", api_base()))
         .header("Authorization", format!("Bot {token}"))
-        .header("User-Agent", "Devtime (https://github.com/kentr9593-hue/devtime, 1)")
+        .header("User-Agent", "Logbook (https://github.com/kentr9593-hue/devtime, 1)")
         .timeout(Duration::from_secs(15))
         .send()
         .await
@@ -612,7 +612,7 @@ mod tests {
                         { "id": "101", "content": "Laser doesn't fire when **overheated**", "author": { "username": "jacob", "bot": false },
                           "reactions": [{ "emoji": { "name": "👍" }, "count": 3 }] },
                         { "id": "102", "webhook_id": "9", "content": "🐞 **Bug report** from Sam · Asteroid Miner 0.3\n> fell through the floor in sector 2\nScene `Sector2` · 60 FPS", "author": { "username": "Bug report", "bot": true } },
-                        { "id": "103", "content": "🟢 Bob started working", "author": { "username": "Devtime", "bot": true }, "webhook_id": "8" }
+                        { "id": "103", "content": "🟢 Bob started working", "author": { "username": "Logbook", "bot": true }, "webhook_id": "8" }
                     ]))
                 })
                 .post(move |body: String| {

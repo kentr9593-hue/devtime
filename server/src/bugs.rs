@@ -2,7 +2,7 @@
 
 use super::*;
 
-// ---------- bug reports (about Devtime itself) ----------
+// ---------- bug reports (about Logbook itself) ----------
 #[derive(Deserialize)]
 pub(crate) struct BugBody {
     title: Option<String>,
@@ -39,7 +39,7 @@ pub(crate) async fn create_bug(State(s): State<AppState>, headers: HeaderMap, Js
     // Let the team know in Discord, if the project has it set up.
     if let Some(h) = b.project_id.as_deref().filter(|p| is_member(&db, p, &u.id).unwrap_or(false)).and_then(|p| discord::hook(&db, p)) {
         let who: String = db.query_row("SELECT display_name FROM users WHERE id=?1", [&u.id], |r| r.get(0)).unwrap_or_default();
-        discord::post(h.url, format!("🐞 **{who}** reported a Devtime bug: {title}"));
+        discord::post(h.url, format!("🐞 **{who}** reported a Logbook bug: {title}"));
     }
     bump(&s);
     Ok(Json(json!({"id": id})))

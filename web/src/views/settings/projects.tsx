@@ -19,10 +19,10 @@ export function ProjectFolders() {
   return (
     <Panel title="Projects on this computer">
       <p className="desc">
-        Tell Devtime where each project lives on this computer. The folder is used for <b>Task from git branch</b>, and its name (plus any extra words) for <b>Switch project by window</b>. These
+        Tell Logbook where each project lives on this computer. The folder is used for <b>Task from git branch</b>, and its name (plus any extra words) for <b>Switch project by window</b>. These
         settings are only for this computer.
       </p>
-      <Row k="Sync with task board" sub="Keeps an Obsidian Kanban board (like GDD/09 Tasks/Board.md) and Devtime’s tasks in step: new cards become tasks, moving a card moves the task, and finishing a task moves its card to Done. Set the board file per project below.">
+      <Row k="Sync with task board" sub="Keeps an Obsidian Kanban board (like GDD/09 Tasks/Board.md) and Logbook’s tasks in step: new cards become tasks, moving a card moves the task, and finishing a task moves its card to Done. Set the board file per project below.">
         <OnOff value={s.boardSync} onChange={(boardSync) => setSettings({ boardSync })} />
       </Row>
       <Row k="TODO comments become tasks" sub="TODO, FIXME, HACK and BUG comments in the project’s code (e.g. // TODO: tune laser overheating) show up as tasks with their file and line. Delete the comment and the task is marked done. FIXME and BUG go under Testing.">

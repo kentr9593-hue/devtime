@@ -1,7 +1,7 @@
-//! Bridge for the Devtime Unity package: a tiny HTTP endpoint on 127.0.0.1 (random port) that the
+//! Bridge for the Logbook Unity package: a tiny HTTP endpoint on 127.0.0.1 (random port) that the
 //! Unity Editor posts events to (play mode, compiles, builds, errors, scenes). The port and a random
 //! token are written to <app data>/unity-bridge.json, which only your user account can read; the
-//! editor reads that file to find Devtime. Every event is passed to the window as a "unity" event.
+//! editor reads that file to find Logbook. Every event is passed to the window as a "unity" event.
 
 use axum::{
     extract::State,

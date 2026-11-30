@@ -35,9 +35,9 @@ pub(crate) fn data_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
 // ---------- uninstall ----------
 #[derive(Serialize)]
 struct UninstallPreview {
-    /// Every Devtime file/folder that would be deleted.
+    /// Every Logbook file/folder that would be deleted.
     paths: Vec<String>,
-    /// The source-code folder, if Devtime was built from source (only deleted when asked).
+    /// The source-code folder, if Logbook was built from source (only deleted when asked).
     code_folder: Option<String>,
     hyprland_lines: bool,
 }
@@ -51,7 +51,7 @@ fn uninstall_preview() -> UninstallPreview {
     }
 }
 
-/// Remove Devtime completely, then quit. The UI saves and uploads the running session first.
+/// Remove Logbook completely, then quit. The UI saves and uploads the running session first.
 #[tauri::command]
 fn uninstall_app(app: AppHandle, include_code: bool) -> Result<(), String> {
     let _ = app.autolaunch().disable();
@@ -71,7 +71,7 @@ fn unity_status() -> unity::Status {
 }
 
 
-/// `devtime --uninstall`: remove Devtime and everything it saved (asks first).
+/// `devtime --uninstall`: remove Logbook and everything it saved (asks first).
 pub fn uninstall_cli() {
     uninstall::cli();
 }
@@ -180,7 +180,7 @@ pub fn run() {
             TrayIconBuilder::with_id("main")
                 .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
                 .icon_as_template(cfg!(target_os = "macos"))
-                .tooltip("Devtime")
+                .tooltip("Logbook")
                 .menu(&menu)
                 // Clicking the icon/timer opens the menu (start/stop, category, task, auto tracking).
                 .show_menu_on_left_click(true)
@@ -202,7 +202,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building Devtime");
+        .expect("error while building Logbook");
 
     app.run(|app, event| {
         #[cfg(target_os = "macos")]

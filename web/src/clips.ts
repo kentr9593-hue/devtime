@@ -79,7 +79,7 @@ export async function saveClip() {
   if (state.saving) return;
   const s = getSettings();
   if (!s.clips) {
-    void notify('Instant replay is off', 'Turn on Clips in Devtime (Settings → Clips) so there is something to save.');
+    void notify('Instant replay is off', 'Turn on Clips in Logbook (Settings → Clips) so there is something to save.');
     return;
   }
   set({ saving: true });

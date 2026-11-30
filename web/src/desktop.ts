@@ -124,7 +124,7 @@ async function checkReminders() {
       workAppSince ??= now;
       if (now - workAppSince >= s.remindTimerOffMinutes * MIN && now - lastTimerOffNudge > 30 * MIN) {
         lastTimerOffNudge = now;
-        const how = wayland ? 'click the Devtime tray icon → Start tracking' : `press ${hotkeyLabel(s.hotkey, os)} or use the tray icon`;
+        const how = wayland ? 'click the Logbook tray icon → Start tracking' : `press ${hotkeyLabel(s.hotkey, os)} or use the tray icon`;
         void notify('Your timer is off', `You've been in ${(app ?? '').split(' ')[0]} for ${s.remindTimerOffMinutes} min without tracking. To start ${catInfo(cat).label.toLowerCase()} time, ${how}.`);
       }
     } else {

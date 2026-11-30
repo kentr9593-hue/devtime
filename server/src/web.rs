@@ -18,7 +18,7 @@ pub(crate) async fn static_files(uri: Uri) -> Response {
         Some(a) => (a, file),
         None => match WebAssets::get("index.html") {
             Some(a) => (a, "index.html"),
-            None => return (StatusCode::OK, "Devtime server is running. (Web UI not bundled in this build.)").into_response(),
+            None => return (StatusCode::OK, "Logbook server is running. (Web UI not bundled in this build.)").into_response(),
         },
     };
     let mime = mime_guess::from_path(name).first_or_octet_stream();

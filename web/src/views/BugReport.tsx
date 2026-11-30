@@ -1,4 +1,4 @@
-// "Report a bug" (about Devtime itself): what happened + steps, with version/OS/settings/recent errors attached.
+// "Report a bug" (about Logbook itself): what happened + steps, with version/OS/settings/recent errors attached.
 // Reports go to the host; the admin sees them all in Settings → Bug reports and can copy one to paste to Claude.
 import { Bug, Check, Copy, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -137,7 +137,7 @@ export function BugReportModal({ onClose }: { onClose: () => void }) {
 /** A report as Markdown, ready to paste to Claude. */
 export function formatReport(b: BugReportRow) {
   return [
-    `## Devtime bug: ${b.title}`,
+    `## Logbook bug: ${b.title}`,
     `Reported by ${b.user_name} on ${new Date(b.created).toLocaleString()}`,
     b.details ? `\n### What happened\n${b.details}` : '',
     b.info ? `\n### Technical info\n\`\`\`json\n${b.info}\n\`\`\`` : '',
@@ -169,7 +169,7 @@ export function BugReportsPage() {
       }
     >
       <p className="desc">
-        Bugs in Devtime itself, reported with the 🐞 button at the top of the window.{' '}
+        Bugs in Logbook itself, reported with the 🐞 button at the top of the window.{' '}
         {admin ? 'You see everyone’s. Click Copy for Claude on one and paste it into a chat to get it fixed.' : 'You see the ones you sent; the host sees them all.'}
       </p>
       <div className="row" style={{ marginBottom: 8 }}>

@@ -16,7 +16,7 @@ export function About() {
   }, []);
   return (
     <>
-    <Panel title="Devtime">
+    <Panel title="Logbook">
       <p className="desc">Time tracker for game dev — code, art and everything else. Self-hosted, no accounts anywhere else.</p>
       <Row k="Version">{info?.version ?? '…'}</Row>
       <Row k="Running on">{info?.os ?? '…'}</Row>
@@ -43,7 +43,7 @@ function Updates({ os }: { os: string }) {
                 ? up.info.available
                   ? `Version ${up.info.latest} is available.`
                   : `You have the newest version.${up.lastChecked ? ` Checked ${new Date(up.lastChecked).toLocaleTimeString()}.` : ''}`
-                : 'Devtime checks for new versions every few hours.'
+                : 'Logbook checks for new versions every few hours.'
         }
       >
         {up.info?.available && (
@@ -61,7 +61,7 @@ function Updates({ os }: { os: string }) {
           </button>
         )}
       </Row>
-      {up.phase === 'updating' && <p className="desc">Devtime closes and reopens on its own in a few seconds{os === 'windows' ? ' (click through the installer)' : ''}. A running timer keeps going.</p>}
+      {up.phase === 'updating' && <p className="desc">Logbook closes and reopens on its own in a few seconds{os === 'windows' ? ' (click through the installer)' : ''}. A running timer keeps going.</p>}
       {up.phase === 'failed' && (
         <p className="err">
           The update didn’t finish{up.error ? ` (${up.error})` : ''}.{up.log ? ` Details are in ${up.log}.` : ''} Use the command below instead.
@@ -96,9 +96,9 @@ function Uninstall({ os }: { os: string }) {
     <Panel title="Uninstall">
       {!preview ? (
         <>
-          <p className="desc">Removes Devtime and everything it saved on this computer: your settings, local data, caches, the open-at-login entry{os === 'linux' ? ', the app launcher entry and Devtime’s lines in your Hyprland config' : ''}. Nothing is left behind.</p>
+          <p className="desc">Removes Logbook and everything it saved on this computer: your settings, local data, caches, the open-at-login entry{os === 'linux' ? ', the app launcher entry and Logbook’s lines in your Hyprland config' : ''}. Nothing is left behind.</p>
           <button className="btn danger" onClick={() => void uninstallPreview().then(setPreview).catch((e) => setErr(String(e)))}>
-            <Trash2 size={14} /> Uninstall Devtime…
+            <Trash2 size={14} /> Uninstall Logbook…
           </button>
         </>
       ) : (
@@ -106,14 +106,14 @@ function Uninstall({ os }: { os: string }) {
           <p className="desc">These will be deleted:</p>
           <div className="copycmd" style={{ display: 'block' }}>
             <code style={{ display: 'block', paddingTop: 0 }}>
-              {[...preview.paths, ...(preview.hyprland_lines ? ['Devtime’s lines in ~/.config/hypr/hyprland.conf'] : []), ...(os === 'windows' ? ['The Devtime program (via the Windows uninstaller)'] : [])].join('\n') || '—'}
+              {[...preview.paths, ...(preview.hyprland_lines ? ['Logbook’s lines in ~/.config/hypr/hyprland.conf'] : []), ...(os === 'windows' ? ['The Logbook program (via the Windows uninstaller)'] : [])].join('\n') || '—'}
             </code>
           </div>
           {preview.code_folder && (
             <label className="checkline">
               <input type="checkbox" checked={code} onChange={(e) => setCode(e.target.checked)} />
               <span>
-                Also delete the code folder <code className="kbd">{preview.code_folder}</code>. Only needed if you built Devtime yourself. Any code changes there that you haven’t pushed to GitHub are lost.
+                Also delete the code folder <code className="kbd">{preview.code_folder}</code>. Only needed if you built Logbook yourself. Any code changes there that you haven’t pushed to GitHub are lost.
               </span>
             </label>
           )}
@@ -123,7 +123,7 @@ function Uninstall({ os }: { os: string }) {
               <span>This computer is the host, so this deletes <b>everyone’s</b> tracked time and tasks. To keep them, move the host to another computer first (README: “Moving the host”). I understand.</span>
             </label>
           )}
-          {st.pending > 0 && !s.hostMode && <p className="err">{st.pending} change(s) haven’t uploaded yet. Devtime tries to upload them first; if the host is offline they’re lost.</p>}
+          {st.pending > 0 && !s.hostMode && <p className="err">{st.pending} change(s) haven’t uploaded yet. Logbook tries to upload them first; if the host is offline they’re lost.</p>}
           {err && <p className="err">{err}</p>}
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn" onClick={() => setPreview(null)} disabled={busy}>

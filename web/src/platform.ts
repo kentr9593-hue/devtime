@@ -234,7 +234,7 @@ export interface UpdateInfo {
 export async function checkUpdate(): Promise<UpdateInfo> {
   return invoke<UpdateInfo>('check_update');
 }
-/** Starts installing the newest version; Devtime closes and reopens. Returns the log path (Mac/Linux). */
+/** Starts installing the newest version; Logbook closes and reopens. Returns the log path (Mac/Linux). */
 export async function runUpdate(): Promise<string> {
   return invoke<string>('run_update');
 }
@@ -267,7 +267,7 @@ export interface UninstallPreview {
 export async function uninstallPreview(): Promise<UninstallPreview> {
   return invoke<UninstallPreview>('uninstall_preview');
 }
-/** Deletes Devtime and everything it saved, then the app quits. */
+/** Deletes Logbook and everything it saved, then the app quits. */
 export async function uninstallApp(includeCode: boolean): Promise<void> {
   await invoke('uninstall_app', { includeCode });
 }

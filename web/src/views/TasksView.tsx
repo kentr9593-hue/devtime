@@ -84,7 +84,7 @@ export function TasksView({ goTimer }: { goTimer: () => void }) {
                     {t.title}
                   </div>
                   {t.ref?.startsWith('discord-msg/') ? (
-                    <div className="taskref" title="Reported in your Discord bug channel. When you finish this task, Devtime replies ✅ Fixed to the report.">
+                    <div className="taskref" title="Reported in your Discord bug channel. When you finish this task, Logbook replies ✅ Fixed to the report.">
                       <MessageSquare size={12} /> From Discord{t.votes ? ` · 👍 ${t.votes}` : ''}
                     </div>
                   ) : (

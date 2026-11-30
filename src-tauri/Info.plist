@@ -10,6 +10,6 @@
     <true/>
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Devtime syncs with your team's server on your network or Tailscale.</string>
+  <string>Logbook syncs with your team's server on your network or Tailscale.</string>
 </dict>
 </plist>

@@ -31,7 +31,7 @@ export function GithubNotes() {
     <>
       <Panel title="Your GitHub account">
         <p className="desc">
-          Devtime reads (never writes) your commits so each session gets a list of what you actually did. Make a token at github.com → Settings → Developer settings →{' '}
+          Logbook reads (never writes) your commits so each session gets a list of what you actually did. Make a token at github.com → Settings → Developer settings →{' '}
           <b>Fine-grained tokens</b> → Generate new token. Pick your game's repo, and under Repository permissions set <b>Contents: Read-only</b>. Copy the token and paste it here. It stays on this computer.
         </p>
         <Row k="Connected as" sub={s.githubLogin ? 'Only your own commits are used.' : 'Not connected'}>

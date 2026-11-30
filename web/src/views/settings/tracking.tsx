@@ -43,7 +43,7 @@ export function Tracking() {
           </Row>
         )}
         {isDesktop && (
-          <Row k="Switch project by window" sub="When a work app’s window title names one of your projects (its name, its folder’s name, or words you add under Settings → Projects), Devtime switches to that project. A running session is split so each part counts for its project.">
+          <Row k="Switch project by window" sub="When a work app’s window title names one of your projects (its name, its folder’s name, or words you add under Settings → Projects), Logbook switches to that project. A running session is split so each part counts for its project.">
             <OnOff value={s.autoProject} onChange={(autoProject) => setSettings({ autoProject })} />
           </Row>
         )}
@@ -160,7 +160,7 @@ export function Desktop({ info }: { info: PlatformInfo }) {
   const wayland = !!info.wayland;
   return (
     <Panel title="Desktop">
-      <Row k="Open at login" sub="Starts Devtime hidden in the menu bar / tray when you log in, so auto tracking is always on.">
+      <Row k="Open at login" sub="Starts Logbook hidden in the menu bar / tray when you log in, so auto tracking is always on.">
         {info.hyprland ? (
           <span className="dim">Hyprland: use the command below</span>
         ) : (
@@ -202,7 +202,7 @@ export function Desktop({ info }: { info: PlatformInfo }) {
       {!wayland && !hotkeyStatus.ok && hotkeyStatus.message && <p className="err">Couldn't set that hotkey: {hotkeyStatus.message}. Another app may already use it. Format example: CmdOrCtrl+Alt+Shift+T</p>}
       {info.hyprland && (
         <>
-          <p className="desc">Hyprland setup: copy this, paste it into Terminal and press Enter. It adds two lines to your Hyprland config (only if they aren't there yet) and reloads it. After that, Super + Alt + T starts/stops the timer, and Devtime starts hidden when you log in.</p>
+          <p className="desc">Hyprland setup: copy this, paste it into Terminal and press Enter. It adds two lines to your Hyprland config (only if they aren't there yet) and reloads it. After that, Super + Alt + T starts/stops the timer, and Logbook starts hidden when you log in.</p>
           <CopyCommand text={HYPRLAND_SETUP} />
         </>
       )}
@@ -283,7 +283,7 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
       </p>
       {status?.missing === 'unsupported' && <p className="err">Timelapse doesn’t work on this desktop yet (it supports Hyprland, Sway, X11, Mac and Windows).</p>}
       {status?.missing && status.missing !== 'unsupported' && <InstallHelp id={status.missing} info={info} onRecheck={load} />}
-      {info.os === 'macos' && s.timelapse && <p className="desc">Mac: the first screenshot asks for <b>Screen Recording</b> permission for Devtime (System Settings → Privacy &amp; Security). Allow it, or the screenshots only show your wallpaper.</p>}
+      {info.os === 'macos' && s.timelapse && <p className="desc">Mac: the first screenshot asks for <b>Screen Recording</b> permission for Logbook (System Settings → Privacy &amp; Security). Allow it, or the screenshots only show your wallpaper.</p>}
       <Row k="Every" sub="How often to take a screenshot while you work. 60 seconds makes 1 hour of work into a 6-second video.">
         <NumField value={s.timelapseSeconds} min={10} max={600} step={5} unit="sec" onChange={(timelapseSeconds) => setSettings({ timelapseSeconds })} />
       </Row>

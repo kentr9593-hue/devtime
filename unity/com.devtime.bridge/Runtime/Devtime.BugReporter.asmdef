@@ -1,6 +1,6 @@
 {
     "name": "Devtime.BugReporter",
-    "rootNamespace": "Devtime",
+    "rootNamespace": "Logbook",
     "references": [
         "Unity.InputSystem"
     ],

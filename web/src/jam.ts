@@ -57,7 +57,7 @@ function check() {
   }
   if (left <= 0 && !jam.warned.includes(0)) {
     set({ ...jam, warned: [...jam.warned, 0] });
-    void notify(`${jam.name} is over`, 'Time is up! Open Devtime to see your jam summary.');
+    void notify(`${jam.name} is over`, 'Time is up! Open Logbook to see your jam summary.');
   }
 }
 

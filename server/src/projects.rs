@@ -178,7 +178,7 @@ pub(crate) async fn discord_test(State(s): State<AppState>, headers: HeaderMap, 
     if url.is_empty() {
         return Err(bad("set a Discord webhook link first"));
     }
-    discord::send(&url, &format!("✅ Devtime is connected. Updates for **{name}** will show up here.")).await.map_err(|e| bad(&e))?;
+    discord::send(&url, &format!("✅ Logbook is connected. Updates for **{name}** will show up here.")).await.map_err(|e| bad(&e))?;
     Ok(Json(json!({"ok": true})))
 }
 

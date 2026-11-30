@@ -1,4 +1,4 @@
-// Devtime Bug Reporter: an in-game bug report window for playtesters.
+// Logbook Bug Reporter: an in-game bug report window for playtesters.
 // Press F8 (or call Open()), describe the bug, click Send: the report goes to a Discord channel through a
 // webhook, with a screenshot, the scene, game version, platform, FPS and the last console lines.
 // Add it to one object in your first scene; it stays alive across scene changes.
@@ -15,9 +15,9 @@ using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
 #endif
 
-namespace Devtime
+namespace Logbook
 {
-    [AddComponentMenu("Devtime/Devtime Bug Reporter")]
+    [AddComponentMenu("Logbook/Logbook Bug Reporter")]
     [DisallowMultipleComponent]
     public class DevtimeBugReporter : MonoBehaviour
     {
@@ -123,7 +123,7 @@ namespace Devtime
             if (open || sending) return;
             if (!ValidWebhook(webhookUrl))
             {
-                Debug.LogWarning("Devtime Bug Reporter: paste a Discord webhook link (https://discord.com/api/webhooks/…) into the Webhook Url field.");
+                Debug.LogWarning("Logbook Bug Reporter: paste a Discord webhook link (https://discord.com/api/webhooks/…) into the Webhook Url field.");
                 return;
             }
             StartCoroutine(OpenAfterScreenshot());

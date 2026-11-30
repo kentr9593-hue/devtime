@@ -109,11 +109,11 @@ export default function App() {
             ))}
         </div>
         <div className="title" data-tauri-drag-region>
-          Devtime{project && st.projects.length > 1 ? <span className="dim" style={{ fontWeight: 600 }}> · {project.name}</span> : ''}
+          Logbook{project && st.projects.length > 1 ? <span className="dim" style={{ fontWeight: 600 }}> · {project.name}</span> : ''}
         </div>
         <div className="winbtns" data-tauri-drag-region>
           {st.token && (
-            <button className="iconbtn" title="Report a bug in Devtime" aria-label="Report a bug" onClick={() => setBugOpen(true)}>
+            <button className="iconbtn" title="Report a bug in Logbook" aria-label="Report a bug" onClick={() => setBugOpen(true)}>
               <Bug size={17} />
             </button>
           )}
@@ -197,8 +197,8 @@ export default function App() {
             </span>
           )}
           {up.info?.available && up.phase !== 'failed' && (
-            <button className="update-pill" disabled={up.phase === 'updating'} onClick={() => void installUpdate()} title="Installs the new version. Devtime closes and reopens in a few seconds; a running timer keeps going.">
-              {up.phase === 'updating' ? 'Updating… Devtime will reopen' : `Update to v${up.info.latest}`}
+            <button className="update-pill" disabled={up.phase === 'updating'} onClick={() => void installUpdate()} title="Installs the new version. Logbook closes and reopens in a few seconds; a running timer keeps going.">
+              {up.phase === 'updating' ? 'Updating… Logbook will reopen' : `Update to v${up.info.latest}`}
             </button>
           )}
           {up.phase === 'failed' && (

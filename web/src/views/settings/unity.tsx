@@ -15,15 +15,15 @@ export function UnityPage() {
   const bridge = useUnityStatus();
   const project = st.projects.find((p) => p.id === currentProjectId());
   const isOwner = !!project && !!st.user && (project.owner_id === st.user.id || st.user.is_admin);
-  if (!isDesktop) return <Panel title="Unity"><p className="dim">The Unity package talks to the Devtime app on the same computer, so set it up there.</p></Panel>;
+  if (!isDesktop) return <Panel title="Unity"><p className="dim">The Unity package talks to the Logbook app on the same computer, so set it up there.</p></Panel>;
   const connected = !!bridge && bridge.last_seen !== null && bridge.last_seen < 90;
   const ed = bridge?.editor ?? null;
   return (
     <>
       <Panel title="Unity editor">
         <p className="desc">
-          A small Unity package that tells Devtime what the editor is doing: play mode (counted as Testing), how long you wait for scripts to compile, domain reloads and entering play mode, every build
-          (platform, size, how long it took), console errors, and which scene and assets you worked on. It only talks to Devtime on this computer and doesn’t change your project or game builds.
+          A small Unity package that tells Logbook what the editor is doing: play mode (counted as Testing), how long you wait for scripts to compile, domain reloads and entering play mode, every build
+          (platform, size, how long it took), console errors, and which scene and assets you worked on. It only talks to Logbook on this computer and doesn’t change your project or game builds.
         </p>
         {connected ? (
           <p className="ok">
@@ -48,10 +48,10 @@ export function UnityPage() {
           <ol start={4}>
             <li>Wait for Unity to finish importing. This page then says Connected. Unity needs Git installed for git URLs (it is if you use GitHub Desktop or the git command).</li>
             <li>
-              Optional: <b>Edit</b> → <b>Preferences</b> → <b>Devtime</b> shows the connection and lets you pause it.
+              Optional: <b>Edit</b> → <b>Preferences</b> → <b>Logbook</b> shows the connection and lets you pause it.
             </li>
           </ol>
-          <p className="dim small">To update the package later: Package Manager → Devtime Bridge → Update (or remove and add it again).</p>
+          <p className="dim small">To update the package later: Package Manager → Logbook Bridge → Update (or remove and add it again).</p>
         </details>
         <Row k="Play mode counts as Testing" sub="While the game is running in the editor, the timer switches to Testing, and back when you stop.">
           <OnOff value={s.unityPlayTesting} onChange={(unityPlayTesting) => setSettings({ unityPlayTesting })} />
@@ -71,8 +71,8 @@ export function UnityPage() {
       </Panel>
       <Panel title="Bug reports from playtesters">
         <p className="desc">
-          The same package includes <b>Devtime Bug Reporter</b>, a component you add to your game. When a playtester presses <b>F8</b>, a small window opens; they type what went wrong and click Send. The
-          report goes to a Discord channel with a screenshot, the scene, the game version, platform, FPS and the last console messages. Playtesters don’t need Devtime, an account, or anything else.
+          The same package includes <b>Logbook Bug Reporter</b>, a component you add to your game. When a playtester presses <b>F8</b>, a small window opens; they type what went wrong and click Send. The
+          report goes to a Discord channel with a screenshot, the scene, the game version, platform, FPS and the last console messages. Playtesters don’t need Logbook, an account, or anything else.
         </p>
         <details className="howto">
           <summary>Set it up</summary>
@@ -80,9 +80,9 @@ export function UnityPage() {
             <li>
               In Discord, make a channel for reports (e.g. #bug-reports). Right-click it → <b>Edit Channel</b> → <b>Integrations</b> → <b>Webhooks</b> → <b>New Webhook</b> → <b>Copy Webhook URL</b>.
             </li>
-            <li>Install the Devtime package in your Unity project (steps above).</li>
+            <li>Install the Logbook package in your Unity project (steps above).</li>
             <li>
-              In your first scene, make an empty GameObject (right-click in the Hierarchy → <b>Create Empty</b>), name it “Bug Reporter”, then <b>Add Component</b> → <b>Devtime Bug Reporter</b>.
+              In your first scene, make an empty GameObject (right-click in the Hierarchy → <b>Create Empty</b>), name it “Bug Reporter”, then <b>Add Component</b> → <b>Logbook Bug Reporter</b>.
             </li>
             <li>Paste the webhook link into its <b>Webhook Url</b> field. Optionally change the key (F8), turn off screenshots, or pause the game while the window is open.</li>
             <li>Build your game and send it to playtesters. It keeps working when scenes change.</li>

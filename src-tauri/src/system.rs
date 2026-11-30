@@ -5,7 +5,7 @@ use super::*;
 
 // ---------- HTTP bridge (avoids CORS / mixed-content limits of the webview) ----------
 pub(crate) static HTTP: LazyLock<reqwest::Client> =
-    LazyLock::new(|| reqwest::Client::builder().timeout(Duration::from_secs(45)).user_agent(concat!("Devtime/", env!("CARGO_PKG_VERSION"))).build().unwrap());
+    LazyLock::new(|| reqwest::Client::builder().timeout(Duration::from_secs(45)).user_agent(concat!("Logbook/", env!("CARGO_PKG_VERSION"))).build().unwrap());
 
 #[derive(Serialize)]
 pub(crate) struct HttpResult {

@@ -1,4 +1,4 @@
-// Notes which assets you saved or created, for the session's "worked on" list in Devtime.
+// Notes which assets you saved or created, for the session's "worked on" list in Logbook.
 using System.Collections.Generic;
 using UnityEditor;
 

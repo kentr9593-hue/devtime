@@ -42,7 +42,7 @@ export async function checkNow() {
     // One notification per new version.
     if (info.available && loadRaw<string>(NOTIFIED_KEY, '') !== info.latest) {
       save(NOTIFIED_KEY, info.latest);
-      void notify('Devtime update available', `Version ${info.latest} is out. Click Update in the bottom bar of Devtime to install it.`);
+      void notify('Logbook update available', `Version ${info.latest} is out. Click Update in the bottom bar of Logbook to install it.`);
     }
   } catch (e) {
     set({ error: String(e), lastChecked: Date.now() });
@@ -53,12 +53,12 @@ export async function checkNow() {
 export async function installUpdate() {
   if (state.phase === 'updating') return;
   set({ phase: 'updating' });
-  // Upload unsynced time first. The running timer keeps going: Devtime picks it back up when it reopens.
+  // Upload unsynced time first. The running timer keeps going: Logbook picks it back up when it reopens.
   await Promise.race([flushOutbox(), new Promise((r) => setTimeout(r, 3000))]);
   try {
     const log = await runUpdate();
     set({ log });
-    // If Devtime is still open after 2 minutes, the update didn't go through.
+    // If Logbook is still open after 2 minutes, the update didn't go through.
     setTimeout(() => state.phase === 'updating' && set({ phase: 'failed' }), 120_000);
   } catch (e) {
     set({ phase: 'failed', error: String(e) });

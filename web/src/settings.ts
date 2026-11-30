@@ -35,7 +35,7 @@ export interface Settings {
   projectWords: Record<string, string>;
   /** Per project (by id): the Obsidian task board file, relative to the project folder. */
   projectBoards: Record<string, string>;
-  /** Keep the task board and Devtime's tasks in sync. */
+  /** Keep the task board and Logbook's tasks in sync. */
   boardSync: boolean;
   /** Turn TODO/FIXME comments in the project's code into tasks (and finish them when the comment is gone). */
   todoSync: boolean;

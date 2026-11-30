@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-const HELP: &str = "devtime-server — sync server for the Devtime tracker
+const HELP: &str = "devtime-server — sync server for the Logbook tracker
 
 USAGE: devtime-server [--port 7420] [--data ./devtime-data] [--closed] [--any-network]
 
@@ -31,7 +31,7 @@ async fn main() {
         }
     }
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    println!("Devtime server on http://localhost:{port}  (data: {})", data.display());
+    println!("Logbook server on http://localhost:{port}  (data: {})", data.display());
     let cfg = devtime_server::Config { db_path: data.join("devtime.db"), addr, open_registration: open, any_network };
     if let Err(e) = devtime_server::run(cfg).await {
         eprintln!("server error: {e}");

@@ -72,7 +72,7 @@ export function TeamView() {
           {isOwner && (
             <>
               <p className="desc" style={{ marginTop: 12 }}>
-                To add someone: have them open Devtime, connect to your server and create an account, then add their username here.
+                To add someone: have them open Logbook, connect to your server and create an account, then add their username here.
               </p>
               <div className="row">
                 <input className="field" style={{ flex: 1 }} placeholder="Their username" value={newMember} onChange={(e) => setNewMember(e.target.value)} />

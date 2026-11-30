@@ -1,8 +1,12 @@
 [package]
 name = "devtime"
 version = "0.2.9"
-description = "Devtime — game dev time tracker"
+description = "Logbook — game dev time tracker"
 edition = "2021"
+
+[[bin]]
+name = "logbook"
+path = "src/main.rs"
 
 [lib]
 name = "devtime_lib"
