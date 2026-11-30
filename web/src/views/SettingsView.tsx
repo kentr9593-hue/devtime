@@ -1,4 +1,4 @@
-import { AppWindow, Boxes, Bug, Film, FolderGit2, GitBranch, Heart, MessageSquare, Info, Server, SunMedium, Timer, User } from 'lucide-react';
+import { AppWindow, Boxes, Bug, Clapperboard, Film, FolderGit2, GitBranch, Heart, MessageSquare, Info, Server, SunMedium, Timer, User } from 'lucide-react';
 import { useState } from 'react';
 import { featureOn, useSettings } from '../settings';
 import type { FeatureId } from '../presets';
@@ -10,12 +10,13 @@ import { ClipsPage } from './settings/clips';
 import { DiscordSettings } from './settings/discord';
 import { GithubNotes } from './settings/github';
 import { ProjectFolders } from './settings/projects';
+import { RecordingSettings } from './settings/recordings';
 import { ServerPage } from './settings/server';
 import { SteamSettings } from './settings/steam';
 import { Tracking, Apps } from './settings/tracking';
 import { UnityPage } from './settings/unity';
 
-type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'unity' | 'clips' | 'github' | 'discord' | 'steam' | 'server' | 'appearance' | 'bugs' | 'about';
+type Page = 'account' | 'tracking' | 'apps' | 'projects' | 'unity' | 'clips' | 'github' | 'discord' | 'steam' | 'recordings' | 'server' | 'appearance' | 'bugs' | 'about';
 
 export function SettingsView() {
   const [page, setPage] = useState<Page>('tracking');
@@ -25,6 +26,7 @@ export function SettingsView() {
     { id: 'apps', label: 'Focus apps', icon: AppWindow },
     { id: 'projects', label: 'Projects', icon: FolderGit2 },
     { id: 'unity', label: 'Unity', icon: Boxes, feature: 'unity' },
+    { id: 'recordings', label: 'Recordings', icon: Clapperboard, feature: 'recordings' },
     { id: 'clips', label: 'Clips', icon: Film, feature: 'clips' },
     { id: 'github', label: 'GitHub & notes', icon: GitBranch },
     { id: 'discord', label: 'Discord', icon: MessageSquare },
@@ -52,6 +54,7 @@ export function SettingsView() {
           {page === 'projects' && <ProjectFolders />}
           {page === 'unity' && <UnityPage />}
           {page === 'clips' && <ClipsPage />}
+          {page === 'recordings' && <RecordingSettings />}
           {page === 'github' && <GithubNotes />}
           {page === 'discord' && <DiscordSettings />}
           {page === 'steam' && <SteamSettings />}

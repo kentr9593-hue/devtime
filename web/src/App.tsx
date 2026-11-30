@@ -1,8 +1,8 @@
 import { w, type WordKey } from './words';
-import { Bug, ChartColumn, History, ListTodo, Minus, Pin, PinOff, Settings as Gear, Timer, Users, X } from 'lucide-react';
+import { Bug, ChartColumn, Clapperboard, History, ListTodo, Minus, Pin, PinOff, Settings as Gear, Timer, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { hostStart, isDesktop, platformInfo, windowAction } from './platform';
-import { setSettings, useSettings } from './settings';
+import { featureOn, setSettings, useSettings } from './settings';
 import { currentProjectId, startPolling, useStore } from './store';
 import { startAutoNotes } from './notes';
 import { startDesktop } from './desktop';
@@ -22,14 +22,15 @@ import { catInfo, dur } from './util';
 import { HistoryView } from './views/HistoryView';
 import { Login } from './views/Login';
 import { PresetPicker } from './views/PresetPicker';
+import { RecordingsView } from './views/Recordings';
 import { SettingsView } from './views/SettingsView';
 import { StatsView } from './views/StatsView';
 import { TasksView } from './views/TasksView';
 import { TeamView } from './views/TeamView';
 import { TimerView } from './views/TimerView';
 
-type Tab = 'settings' | 'timer' | 'history' | 'tasks' | 'stats' | 'team';
-const TAB_WORDS: Record<Tab, WordKey> = { settings: 'settings', timer: 'timer', history: 'devlog', tasks: 'tasks', stats: 'stats', team: 'team' };
+type Tab = 'settings' | 'timer' | 'history' | 'tasks' | 'stats' | 'team' | 'recordings';
+const TAB_WORDS: Record<Tab, WordKey> = { settings: 'settings', timer: 'timer', history: 'devlog', tasks: 'tasks', stats: 'stats', team: 'team', recordings: 'recordings' };
 const TABS: { id: Tab; icon: typeof Timer; label: string }[] = [
   { id: 'settings', icon: Gear, label: 'Settings' },
   { id: 'timer', icon: Timer, label: 'Timer' },
@@ -37,6 +38,7 @@ const TABS: { id: Tab; icon: typeof Timer; label: string }[] = [
   { id: 'tasks', icon: ListTodo, label: 'Tasks' },
   { id: 'stats', icon: ChartColumn, label: 'Stats' },
   { id: 'team', icon: Users, label: 'Team & projects' },
+  { id: 'recordings', icon: Clapperboard, label: 'Recordings' },
 ];
 
 function hexToRgb(hex: string) {
@@ -105,7 +107,7 @@ export default function App() {
       <header className="titlebar" data-tauri-drag-region>
         <div className="tabs" data-tauri-drag-region>
           {st.token &&
-            TABS.map((t) => (
+            TABS.filter((t) => t.id !== 'recordings' || featureOn(s, 'recordings')).map((t) => (
               <button key={t.id} className={`iconbtn ${tab === t.id ? 'active' : ''}`} title={w(TAB_WORDS[t.id])} aria-label={w(TAB_WORDS[t.id])} onClick={() => setTab(t.id)}>
                 <t.icon size={19} />
               </button>
@@ -156,6 +158,7 @@ export default function App() {
         </main>
       ) : (
         <main className="main">
+          {tab === 'recordings' && <RecordingsView />}
           {tab === 'timer' && <TimerView />}
           {tab === 'history' && <HistoryView />}
           {tab === 'tasks' && <TasksView goTimer={() => setTab('timer')} />}
