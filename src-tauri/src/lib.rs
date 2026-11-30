@@ -5,6 +5,7 @@ mod folders;
 mod host;
 mod idle;
 mod migrate;
+mod obs;
 mod scan;
 mod system;
 mod timelapse;
@@ -169,6 +170,8 @@ pub fn run() {
             capture::card_save,
             capture::card_open,
             capture::card_post,
+            obs::obs_status,
+            obs::obs_connect,
             unity_status,
             system::autostart_get,
             system::autostart_set,
