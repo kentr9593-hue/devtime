@@ -168,11 +168,14 @@ export interface TimelapseDay {
   frames: number;
   bytes: number;
   video: string | null;
+  /** The 9:16 video, if one was made. */
+  vertical?: string | null;
 }
+export type TimelapseStyle = 'normal' | 'vertical-blur' | 'vertical-crop';
 export const timelapseStatus = () => invoke<TimelapseStatus>('timelapse_status');
 export const timelapseCapture = (day: string, name: string) => invoke<string>('timelapse_capture', { day, name });
 export const timelapseDays = () => (isDesktop ? invoke<TimelapseDay[]>('timelapse_days') : Promise.resolve([]));
-export const timelapseMakeVideo = (day: string) => invoke<string>('timelapse_make_video', { day });
+export const timelapseMakeVideo = (day: string, style: TimelapseStyle = 'normal') => invoke<string>('timelapse_make_video', { day, style });
 export const timelapseDelete = (day: string) => invoke<void>('timelapse_delete', { day });
 export const timelapseOpen = (file?: string) => invoke<void>('timelapse_open', { file: file ?? null });
 

@@ -24,9 +24,9 @@ pub fn timelapse_days(app: AppHandle) -> Result<Vec<timelapse::Day>, String> {
 }
 
 #[tauri::command]
-pub async fn timelapse_make_video(app: AppHandle, day: String) -> Result<String, String> {
+pub async fn timelapse_make_video(app: AppHandle, day: String, style: Option<String>) -> Result<String, String> {
     let root = timelapse_root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || timelapse::make_video(&root, &day)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || timelapse::make_video(&root, &day, style.as_deref().unwrap_or("normal"))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

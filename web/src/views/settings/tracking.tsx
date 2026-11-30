@@ -263,12 +263,12 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
     void timelapseDays().then(setDays).catch(() => {});
   };
   useEffect(load, [tl.frames]);
-  const video = async (day: string) => {
-    setBusy(day);
+  const video = async (day: string, vertical = false) => {
+    setBusy(vertical ? `${day}-v` : day);
     setMsg(null);
     try {
-      await timelapseMakeVideo(day);
-      setMsg({ ok: true, text: `Video saved: ${day}.mp4` });
+      await timelapseMakeVideo(day, vertical ? s.timelapseVertical : 'normal');
+      setMsg({ ok: true, text: `Video saved: ${day}${vertical ? '-vertical' : ''}.mp4` });
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
     }
@@ -287,6 +287,9 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
       <Row k="Every" sub="How often to take a screenshot while you work. 60 seconds makes 1 hour of work into a 6-second video.">
         <NumField value={s.timelapseSeconds} min={10} max={600} step={5} unit="sec" onChange={(timelapseSeconds) => setSettings({ timelapseSeconds })} />
       </Row>
+      <Row k="Vertical videos" sub="For Shorts, Reels and TikTok (9:16). Blurred background keeps the whole screen; Crop cuts out the middle (sharper text in the middle, the rest is lost).">
+        <Seg small value={s.timelapseVertical} onChange={(timelapseVertical) => setSettings({ timelapseVertical })} options={[{ v: 'vertical-blur', label: 'Blurred background' }, { v: 'vertical-crop', label: 'Crop' }]} />
+      </Row>
       {tl.error && <p className="err">Last screenshot failed: {tl.error}</p>}
       {status && !status.ffmpeg && days.length > 0 && <InstallHelp id="ffmpeg" info={info} onRecheck={load} />}
       {msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}
@@ -297,7 +300,7 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
               <div style={{ flex: 1 }}>
                 <div>{new Date(`${d.day}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</div>
                 <div className="dim small">
-                  {d.frames} screenshots · {(d.bytes / 1048576).toFixed(1)} MB{d.video ? ' · video made' : ''}
+                  {d.frames} screenshots · {(d.bytes / 1048576).toFixed(1)} MB{d.video ? ' · video made' : ''}{d.vertical ? ' · vertical made' : ''}
                 </div>
               </div>
               {d.video && (
@@ -308,7 +311,15 @@ function TimelapsePanel({ info }: { info: PlatformInfo }) {
               <button className="btn" disabled={!!busy || !status?.ffmpeg || d.frames < 2} onClick={() => void video(d.day)}>
                 {busy === d.day ? 'Making…' : d.video ? 'Remake video' : 'Make video'}
               </button>
-              <button className="iconbtn small" aria-label="Delete" title="Delete this day’s screenshots and video" onClick={() => void timelapseDelete(d.day).then(load)}>
+              {d.vertical && (
+                <button className="btn" onClick={() => void timelapseOpen(`${d.day}-vertical.mp4`)}>
+                  Play vertical
+                </button>
+              )}
+              <button className="btn" disabled={!!busy || !status?.ffmpeg || d.frames < 2} onClick={() => void video(d.day, true)} title="A 9:16 video for Shorts, Reels and TikTok">
+                {busy === `${d.day}-v` ? 'Making…' : d.vertical ? 'Remake vertical' : 'Make vertical'}
+              </button>
+              <button className="iconbtn small" aria-label="Delete" title="Delete this day’s screenshots and videos" onClick={() => void timelapseDelete(d.day).then(load)}>
                 <Trash2 size={14} />
               </button>
             </div>

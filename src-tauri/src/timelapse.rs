@@ -124,6 +124,8 @@ pub struct Day {
     pub bytes: u64,
     /// The video, if one was made.
     pub video: Option<String>,
+    /// The 9:16 video, if one was made.
+    pub vertical: Option<String>,
 }
 
 fn frames(dir: &Path) -> Vec<PathBuf> {
@@ -145,20 +147,36 @@ pub fn days(root: &Path) -> Vec<Day> {
             }
             let f = frames(&e.path());
             let bytes = f.iter().filter_map(|p| p.metadata().ok()).map(|m| m.len()).sum();
-            let video = root.join(format!("{day}.mp4"));
-            let video = video.is_file().then(|| video.display().to_string());
-            (!f.is_empty() || video.is_some()).then_some(Day { day, frames: f.len(), bytes, video })
+            let file = |name: String| {
+                let p = root.join(name);
+                p.is_file().then(|| p.display().to_string())
+            };
+            let video = file(format!("{day}.mp4"));
+            let vertical = file(format!("{day}-vertical.mp4"));
+            (!f.is_empty() || video.is_some() || vertical.is_some()).then_some(Day { day, frames: f.len(), bytes, video, vertical })
         })
         .collect();
     v.sort_by(|a, b| b.day.cmp(&a.day));
     v
 }
 
-/// Turn a day's frames into <root>/<day>.mp4 (10 frames per second). Needs ffmpeg.
-pub fn make_video(root: &Path, day: &str) -> Result<String, String> {
+/// Turn a day's frames into a video (10 frames per second). Needs ffmpeg.
+///   "normal":        <root>/<day>.mp4, 1280 wide
+///   "vertical-blur": <root>/<day>-vertical.mp4, 1080x1920: the whole screen in the middle over a blurred copy of itself
+///   "vertical-crop": <root>/<day>-vertical.mp4, 1080x1920: the centre 9:16 slice of the screen
+pub fn make_video(root: &Path, day: &str, style: &str) -> Result<String, String> {
     if !safe(day) {
         return Err("bad day".into());
     }
+    let (vf, name) = match style {
+        "normal" => ("scale=1280:-2:flags=lanczos,format=yuv420p", format!("{day}.mp4")),
+        "vertical-crop" => ("crop=trunc(ih*9/32)*2:ih,scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p", format!("{day}-vertical.mp4")),
+        "vertical-blur" => (
+            "split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[bg];[b]scale=1080:-2:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p",
+            format!("{day}-vertical.mp4"),
+        ),
+        _ => return Err(format!("unknown video style {style}")),
+    };
     if !on_path("ffmpeg") {
         return Err("ffmpeg isn't installed".into());
     }
@@ -171,11 +189,11 @@ pub fn make_video(root: &Path, day: &str) -> Result<String, String> {
     let list = dir.join("frames.txt");
     let text: String = f.iter().map(|p| format!("file '{}'\nduration 0.1\n", p.display().to_string().replace('\'', "'\\''"))).collect();
     std::fs::write(&list, format!("{text}file '{}'\n", f.last().unwrap().display())).map_err(|e| e.to_string())?;
-    let out = root.join(format!("{day}.mp4"));
+    let out = root.join(name);
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i"])
         .arg(&list)
-        .args(["-vf", "scale=1280:-2:flags=lanczos,format=yuv420p", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])
+        .args(["-vf", vf, "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])
         .arg(&out);
     hide_console(&mut cmd);
     let res = cmd.stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
@@ -191,5 +209,53 @@ pub fn delete_day(root: &Path, day: &str) -> Result<(), String> {
         return Err("bad day".into());
     }
     let _ = std::fs::remove_file(root.join(format!("{day}.mp4")));
+    let _ = std::fs::remove_file(root.join(format!("{day}-vertical.mp4")));
     std::fs::remove_dir_all(root.join(day)).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e.to_string()) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn size(p: &Path) -> String {
+        let out = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0"]).arg(p).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// Vertical videos from a few half-size frames, in both styles.
+    #[test]
+    fn vertical_videos() {
+        if !on_path("ffmpeg") || !on_path("ffprobe") {
+            eprintln!("skipped: no ffmpeg");
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("devtime-timelapse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let day = "2026-11-30";
+        std::fs::create_dir_all(root.join(day)).unwrap();
+        for (i, color) in ["red", "green", "blue"].iter().enumerate() {
+            let st = Command::new("ffmpeg")
+                .args(["-loglevel", "error", "-y", "-f", "lavfi", "-i", &format!("color=c={color}:s=960x540"), "-frames:v", "1"])
+                .arg(root.join(day).join(format!("12000{i}.jpg")))
+                .status()
+                .unwrap();
+            assert!(st.success());
+        }
+        let blur = make_video(&root, day, "vertical-blur").unwrap();
+        assert!(blur.ends_with(&format!("{day}-vertical.mp4")), "{blur}");
+        assert_eq!(size(Path::new(&blur)), "1080,1920");
+        let normal = make_video(&root, day, "normal").unwrap();
+        assert!(normal.ends_with(&format!("{day}.mp4")));
+        let d = days(&root).into_iter().find(|d| d.day == day).unwrap();
+        assert!(d.video.is_some() && d.vertical.is_some());
+
+        let crop = make_video(&root, day, "vertical-crop").unwrap();
+        assert_eq!(crop, blur, "same file name; the newest style wins");
+        assert_eq!(size(Path::new(&crop)), "1080,1920");
+
+        assert!(make_video(&root, day, "sideways").is_err());
+        delete_day(&root, day).unwrap();
+        assert!(!Path::new(&blur).exists() && !Path::new(&normal).exists(), "deleting the day removes both videos");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

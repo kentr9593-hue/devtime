@@ -79,6 +79,8 @@ export interface Settings {
   burnoutLimits: BurnoutLimits;
   /** Years whose Wrapped banner was closed. */
   wrappedDismissed: number[];
+  /** Vertical timelapse: the whole screen on a blurred background, or the centre cut out. */
+  timelapseVertical: 'vertical-blur' | 'vertical-crop';
   breakMinutes: number;
   /** Instant replay: keep the last `clipSeconds` of the screen in memory; "Clip that" saves them. */
   clips: boolean;
@@ -169,6 +171,7 @@ const defaults: Settings = {
   burnout: true,
   burnoutLimits: BURNOUT_DEFAULTS,
   wrappedDismissed: [],
+  timelapseVertical: 'vertical-blur',
   breakMinutes: 90,
   clips: false,
   clipSeconds: 60,
