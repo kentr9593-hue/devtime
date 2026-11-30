@@ -143,6 +143,41 @@ export async function takeStartupToggle(): Promise<boolean> {
 export async function setHotkey(accel: string) {
   if (isDesktop) await invoke('set_hotkey', { accel });
 }
+// ---------- updates ----------
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  available: boolean;
+  url: string;
+}
+export async function checkUpdate(): Promise<UpdateInfo> {
+  return invoke<UpdateInfo>('check_update');
+}
+/** Starts installing the newest version; Devtime closes and reopens. Returns the log path (Mac/Linux). */
+export async function runUpdate(): Promise<string> {
+  return invoke<string>('run_update');
+}
+
+// ---------- host backups ----------
+export interface BackupInfo {
+  name: string;
+  kind: 'daily' | 'manual' | 'before-restore';
+  created: number;
+  bytes: number;
+}
+export async function backupsList(): Promise<BackupInfo[]> {
+  return isDesktop ? invoke<BackupInfo[]>('backups_list') : [];
+}
+export async function backupNow(): Promise<BackupInfo> {
+  return invoke<BackupInfo>('backup_now');
+}
+export async function backupRestore(name: string): Promise<HostStatus> {
+  return invoke<HostStatus>('backup_restore', { name });
+}
+export async function backupsOpenFolder(): Promise<void> {
+  await invoke('backups_open_folder');
+}
+
 export interface UninstallPreview {
   paths: string[];
   code_folder: string | null;

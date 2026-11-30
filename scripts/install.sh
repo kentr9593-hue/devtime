@@ -94,6 +94,16 @@ linux_deps() {
 }
 
 # Libraries the finished (downloaded) app needs. Much smaller than the build packages.
+# sudo, except when started by Devtime's Update button: there's no terminal to type a password
+# into, so skip it (the libraries are normally there already from the first install).
+as_root() {
+  if [ -n "${DEVTIME_FROM_APP:-}" ] && ! sudo -n true 2>/dev/null; then
+    warn "Skipped installing system packages (needs your password). If Devtime doesn't open, run devtime-update in a terminal."
+    return 0
+  fi
+  sudo "$@"
+}
+
 linux_runtime_deps() {
   local id="" like=""
   if [ -r /etc/os-release ]; then
@@ -112,7 +122,7 @@ linux_runtime_deps() {
       if [ -n "$missing" ]; then
         say "Installing libraries Devtime uses (asks for your password): $(echo $missing)"
         # shellcheck disable=SC2086
-        sudo pacman -S --needed --noconfirm $missing </dev/null
+        as_root pacman -S --needed --noconfirm $missing </dev/null
       fi
       ;;
     *" debian "* | *" ubuntu "*)
@@ -121,8 +131,7 @@ linux_runtime_deps() {
       for p in "${pkgs[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
       if [ "${#missing[@]}" -gt 0 ]; then
         say "Installing libraries Devtime uses (asks for your password): ${missing[*]}"
-        sudo apt-get update </dev/null
-        sudo apt-get install -y "${missing[@]}" </dev/null
+        as_root apt-get update </dev/null && as_root apt-get install -y "${missing[@]}" </dev/null
       fi
       ;;
     *" fedora "* | *" rhel "*)
@@ -131,7 +140,7 @@ linux_runtime_deps() {
       for p in "${pkgs[@]}"; do rpm -q "$p" >/dev/null 2>&1 || missing+=("$p"); done
       if [ "${#missing[@]}" -gt 0 ]; then
         say "Installing libraries Devtime uses (asks for your password): ${missing[*]}"
-        sudo dnf install -y "${missing[@]}" </dev/null
+        as_root dnf install -y "${missing[@]}" </dev/null
       fi
       ;;
     *)

@@ -293,3 +293,6 @@ code.kbd { font-family: var(--mono); background: var(--bg-elevated); padding: 1p
 .small { font-size: 12.5px; }
 .checkline { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0; cursor: pointer; line-height: 1.4; }
 .checkline input { margin-top: 3px; flex: none; accent-color: var(--accent); }
+.update-pill { background: var(--accent-fill); color: #fff; border: 0; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.update-pill:hover { filter: brightness(1.1); }
+.update-pill:disabled { opacity: .8; cursor: default; }

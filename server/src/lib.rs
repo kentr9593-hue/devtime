@@ -22,6 +22,8 @@ pub const CATEGORIES: &[&str] = &["code", "art", "audio", "design", "testing", "
 /// A running session with no heartbeat for this long is closed at its last heartbeat.
 const STALE_MS: i64 = 10 * 60 * 1000;
 
+pub mod backup;
+
 #[derive(rust_embed::Embed)]
 #[folder = "../web/dist"]
 #[allow_missing = true]
@@ -121,7 +123,8 @@ fn add_column(c: &Connection, table: &str, col: &str, def: &str) -> rusqlite::Re
 }
 
 pub fn router_with_db(conn: Connection, open_registration: bool) -> Router {
-    let state: AppState = Arc::new(Inner { db: Mutex::new(conn), rev: AtomicU64::new(1), open_registration });
+    // Start the change counter at the current time, so clients always notice a restarted (or restored) server.
+    let state: AppState = Arc::new(Inner { db: Mutex::new(conn), rev: AtomicU64::new(now_ms() as u64), open_registration });
     Router::new()
         .route("/api/health", get(|| async { Json(json!({"ok": true, "app": "devtime", "version": env!("CARGO_PKG_VERSION")})) }))
         .route("/api/rev", get(get_rev))
@@ -145,19 +148,31 @@ pub fn router_with_db(conn: Connection, open_registration: bool) -> Router {
         .with_state(state)
 }
 
-/// Serve on an already-bound listener (used by the desktop app's host mode).
-pub async fn serve_on(listener: tokio::net::TcpListener, db_path: PathBuf, open_registration: bool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+/// Serve on an already-bound listener until `shutdown` resolves (used by the desktop app's host mode).
+/// On shutdown, open connections are closed and the database is released before this returns,
+/// so the file can be safely replaced (restoring a backup). Daily backups run alongside.
+pub async fn serve_until(
+    listener: tokio::net::TcpListener,
+    db_path: PathBuf,
+    open_registration: bool,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let conn = open_db(&db_path)?;
-    axum::serve(listener, router_with_db(conn, open_registration)).await?;
+    let backups = tokio::spawn(backup::daily_loop(db_path.clone()));
+    let r = axum::serve(listener, router_with_db(conn, open_registration)).with_graceful_shutdown(shutdown).await;
+    backups.abort();
+    let _ = backups.await;
+    r?;
     Ok(())
 }
 
+pub async fn serve_on(listener: tokio::net::TcpListener, db_path: PathBuf, open_registration: bool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    serve_until(listener, db_path, open_registration, std::future::pending()).await
+}
+
 pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let conn = open_db(&cfg.db_path)?;
-    let app = router_with_db(conn, cfg.open_registration);
     let listener = tokio::net::TcpListener::bind(cfg.addr).await?;
-    axum::serve(listener, app).await?;
-    Ok(())
+    serve_on(listener, cfg.db_path, cfg.open_registration).await
 }
 
 // ---------- helpers ----------

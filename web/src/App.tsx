@@ -5,6 +5,7 @@ import { setSettings, useSettings } from './settings';
 import { currentProjectId, startPolling, useStore } from './store';
 import { startAutoNotes } from './notes';
 import { startDesktop } from './desktop';
+import { installUpdate, startUpdateChecks, useUpdates } from './updates';
 import { resolvePrompt, startTracker, useTracker } from './tracker';
 import { Modal } from './ui';
 import { catInfo, dur } from './util';
@@ -35,6 +36,7 @@ export default function App() {
   const s = useSettings();
   const st = useStore();
   const tr = useTracker();
+  const up = useUpdates();
   const [tab, setTab] = useState<Tab>('timer');
   const [pinned, setPinned] = useState(false);
   const [version, setVersion] = useState('');
@@ -50,6 +52,7 @@ export default function App() {
   useEffect(() => {
     platformInfo().then((i) => setVersion(i.version));
     startDesktop();
+    startUpdateChecks();
     if (isDesktop && s.hostMode) void hostStart(s.hostPort).catch(() => {});
   }, []);
 
@@ -147,6 +150,16 @@ export default function App() {
             {Math.round(s.uiScale * 100)}%
             <button onClick={() => setSettings({ uiScale: Math.min(1.6, +(s.uiScale + 0.05).toFixed(2)) })}>+</button>
           </span>
+          {up.info?.available && up.phase !== 'failed' && (
+            <button className="update-pill" disabled={up.phase === 'updating'} onClick={() => void installUpdate()} title="Installs the new version. Devtime closes and reopens in a few seconds; a running timer keeps going.">
+              {up.phase === 'updating' ? 'Updating… Devtime will reopen' : `Update to v${up.info.latest}`}
+            </button>
+          )}
+          {up.phase === 'failed' && (
+            <span className="err" title={up.error ?? ''}>
+              Update didn’t finish — see Settings → About
+            </span>
+          )}
           <span>v{version}</span>
         </div>
       </footer>

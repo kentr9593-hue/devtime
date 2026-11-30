@@ -380,6 +380,8 @@ fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
 struct Host {
     port: u16,
     task: tauri::async_runtime::JoinHandle<()>,
+    /// Asks the server to close its connections and release the database.
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
 }
 static HOST: Mutex<Option<Host>> = Mutex::new(None);
 static HOST_ERR: Mutex<Option<String>> = Mutex::new(None);
@@ -431,17 +433,15 @@ fn host_status(app: AppHandle) -> HostStatus {
 #[tauri::command]
 async fn host_start(app: AppHandle, port: u16) -> Result<HostStatus, String> {
     {
-        let mut h = HOST.lock().unwrap();
+        let h = HOST.lock().unwrap();
         if let Some(cur) = h.as_ref() {
             if cur.port == port && !cur.task.inner().is_finished() {
                 drop(h);
                 return Ok(status(&app));
             }
         }
-        if let Some(old) = h.take() {
-            old.task.abort();
-        }
     }
+    stop_host().await;
     let dir = data_dir(&app).ok_or("no app data folder")?;
     let db = dir.join("devtime.db");
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
@@ -461,20 +461,169 @@ async fn host_start(app: AppHandle, port: u16) -> Result<HostStatus, String> {
     }
     let Some(listener) = listener else { return Ok(status(&app)) };
     *HOST_ERR.lock().unwrap() = None;
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let task = tauri::async_runtime::spawn(async move {
-        if let Err(e) = devtime_server::serve_on(listener, db, true).await {
+        let shutdown = async move {
+            let _ = stopped.await;
+        };
+        if let Err(e) = devtime_server::serve_until(listener, db, true, shutdown).await {
             *HOST_ERR.lock().unwrap() = Some(format!("Server stopped: {e}"));
         }
     });
-    *HOST.lock().unwrap() = Some(Host { port, task });
+    *HOST.lock().unwrap() = Some(Host { port, task, stop: Some(stop) });
     Ok(status(&app))
 }
 
-/// `devtime --check-idle`: prints what idle/focus detection sees for 30 seconds (for troubleshooting).
+/// Stop the running server cleanly (waits up to 5 s for it to release the database). Returns its port.
+async fn stop_host() -> Option<u16> {
+    let old = HOST.lock().unwrap().take()?;
+    let Host { port, task, stop } = old;
+    if let Some(stop) = stop {
+        let _ = stop.send(());
+    }
+    for _ in 0..50 {
+        if task.inner().is_finished() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    if !task.inner().is_finished() {
+        task.abort();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    Some(port)
+}
+
+// ---------- updates ----------
+const GITHUB_REPO: &str = "kentr9593-hue/devtime";
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    current: String,
+    latest: String,
+    available: bool,
+    /// Release page ("what's new").
+    url: String,
+}
+
+fn version_parts(v: &str) -> Vec<u64> {
+    v.trim().trim_start_matches('v').split(['.', '-']).take(3).map(|p| p.parse().unwrap_or(0)).collect()
+}
+
+fn http() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().user_agent("devtime-app").timeout(Duration::from_secs(120)).build().map_err(|e| e.to_string())
+}
+
+/// Ask GitHub for the newest release.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    let current = app.package_info().version.to_string();
+    let res = http()?
+        .get(format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest"))
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("couldn't reach GitHub: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("GitHub answered {}", res.status()));
+    }
+    let v: serde_json::Value = serde_json::from_str(&res.text().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let latest = v["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string();
+    let url = v["html_url"].as_str().unwrap_or("").to_string();
+    let available = !latest.is_empty() && version_parts(&latest) > version_parts(&current);
+    Ok(UpdateInfo { current, latest, available, url })
+}
+
+/// Install the newest version. Devtime closes and reopens on its own when it's done.
+#[tauri::command]
+async fn run_update(app: AppHandle) -> Result<String, String> {
+    if cfg!(windows) {
+        // Download the installer and open it; then quit so it can replace the app.
+        let url = format!("https://github.com/{GITHUB_REPO}/releases/latest/download/Devtime-setup.exe");
+        let res = http()?.get(&url).send().await.map_err(|e| format!("download failed: {e}"))?;
+        if !res.status().is_success() {
+            return Err(format!("download failed: GitHub answered {}", res.status()));
+        }
+        let bytes = res.bytes().await.map_err(|e| format!("download failed: {e}"))?;
+        let exe = std::env::temp_dir().join("Devtime-setup.exe");
+        std::fs::write(&exe, &bytes).map_err(|e| format!("couldn't save the installer: {e}"))?;
+        std::process::Command::new(&exe).spawn().map_err(|e| format!("couldn't open the installer: {e}"))?;
+        let app2 = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(800));
+            app2.exit(0);
+        });
+        Ok(exe.display().to_string())
+    } else {
+        // Same as running `devtime-update`: the installer downloads the new app, closes this one,
+        // installs it and opens it again. It keeps running after Devtime closes.
+        let log = std::env::temp_dir().join("devtime-update.log");
+        let script = format!(
+            "curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/scripts/install.sh | DEVTIME_FROM_APP=1 bash > '{}' 2>&1",
+            log.display()
+        );
+        std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("couldn't start the update: {e}"))?;
+        Ok(log.display().to_string())
+    }
+}
+
+// ---------- host backups ----------
+fn db_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    data_dir(app).map(|d| d.join("devtime.db")).ok_or_else(|| "no app data folder".into())
+}
+
+#[tauri::command]
+fn backups_list(app: AppHandle) -> Result<Vec<devtime_server::backup::BackupInfo>, String> {
+    Ok(devtime_server::backup::list(&db_file(&app)?))
+}
+
+#[tauri::command]
+async fn backup_now(app: AppHandle) -> Result<devtime_server::backup::BackupInfo, String> {
+    let db = db_file(&app)?;
+    tauri::async_runtime::spawn_blocking(move || devtime_server::backup::make(&db, devtime_server::backup::Kind::Manual))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Stop the server, put the backup in place (after saving a copy of the current data), start it again.
+#[tauri::command]
+async fn backup_restore(app: AppHandle, name: String) -> Result<HostStatus, String> {
+    let db = db_file(&app)?;
+    devtime_server::backup::path_of(&db, &name)?; // check before stopping anything
+    let port = stop_host().await;
+    let result = tauri::async_runtime::spawn_blocking(move || devtime_server::backup::restore(&db, &name)).await.map_err(|e| e.to_string())?;
+    if let Some(port) = port {
+        host_start(app.clone(), port).await?;
+    }
+    result.map(|_| status(&app))
+}
+
+#[tauri::command]
+fn backups_open_folder(app: AppHandle) -> Result<(), String> {
+    let dir = devtime_server::backup::dir(&db_file(&app)?);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// `devtime --uninstall`: remove Devtime and everything it saved (asks first).
 pub fn uninstall_cli() {
     uninstall::cli();
 }
 
+/// `devtime --check-idle`: prints what idle/focus detection sees for 30 seconds (for troubleshooting).
 pub fn check_idle() {
     println!("idle method:  {}", idle::method().unwrap_or_else(|| "none".into()));
     println!("focus method: {}", focus::method().unwrap_or_else(|| "none".into()));
@@ -527,6 +676,12 @@ pub fn run() {
             show_window,
             host_status,
             host_start,
+            check_update,
+            run_update,
+            backups_list,
+            backup_now,
+            backup_restore,
+            backups_open_folder,
             quit_app,
             take_startup_toggle,
             set_hotkey,

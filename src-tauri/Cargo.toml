@@ -1,6 +1,6 @@
 [package]
 name = "devtime"
-version = "0.2.2"
+version = "0.2.3"
 description = "Devtime — game dev time tracker"
 edition = "2021"
 
@@ -19,7 +19,7 @@ tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["net"] }
+tokio = { version = "1", features = ["net", "sync", "time"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 if-addrs = "0.13"
 devtime-server = { path = "../server" }

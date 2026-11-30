@@ -266,6 +266,10 @@ On Linux the last command prints a link. Open it in your browser to sign in. On 
 
 ## 7. Updating
 
+**The easy way:** when a new version is out, Devtime shows a notification and an **Update to …** button in its bottom bar (also in **Settings → About**). Click it. Devtime closes and reopens on the new version a few seconds later, and a running timer keeps going. On Windows, the installer opens; click through it.
+
+If the button doesn't work, update by hand:
+
 **Mac and Linux:** open Terminal and run:
 
 ```
@@ -325,6 +329,7 @@ If the computer goes to sleep or Devtime is closed while tracking, the session e
 - **Stats** (chart icon): hours per day by category, code vs art split, streak, weekly goal, activity calendar, top tasks, team totals.
 - **Team & projects** (people icon): who's working right now, project members, and multiple projects.
 - **Settings → Appearance:** dark/light, accent color, timer font, size.
+- **Backups (host only):** the host saves a copy of everyone's data once a day and keeps the last 7. They're in a `backups` folder next to `devtime.db`. **Settings → Server → Backups** has **Back up now**, **Open folder**, and **Restore** for each copy. Before restoring, Devtime saves a copy of the current data, so you can undo a restore by restoring that copy. Everyone's Devtime picks up the restored data within a few seconds.
 
 ---
 
@@ -420,7 +425,7 @@ Everything is in one file, `devtime.db`.
 
 **Step 1:** On the old host, quit Devtime (menu bar / tray icon → **Quit Devtime**).
 
-**Step 2:** Copy the data file to your Desktop.
+**Step 2:** Copy the data file to your Desktop. (Want the older copies too? The `backups` folder next to it holds the daily backups; copy it along if you like.)
 
 On a Mac host:
 

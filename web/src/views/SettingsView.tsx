@@ -1,9 +1,10 @@
-import { AppWindow, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
+import { AppWindow, ExternalLink, GitBranch, Info, LogOut, Plus, RefreshCw, Server, SunMedium, Timer, Trash2, User } from 'lucide-react';
 import { connectGithub, lastAutoNoteError, runAutoNotes } from '../notes';
 import { useEffect, useState } from 'react';
-import { autostartGet, autostartSet, hostStart, hostStatus, isDesktop, platformInfo, uninstallApp, uninstallPreview, type HostStatus, type PlatformInfo, type UninstallPreview } from '../platform';
+import { autostartGet, autostartSet, backupNow, backupRestore, backupsList, backupsOpenFolder, hostStart, hostStatus, isDesktop, openUrl, platformInfo, uninstallApp, uninstallPreview, type BackupInfo, type HostStatus, type PlatformInfo, type UninstallPreview } from '../platform';
 import { hotkeyLabel, hotkeyStatus } from '../desktop';
 import { InstallHelp } from '../installs';
+import { checkNow, installUpdate, useUpdates } from '../updates';
 import { ACCENTS, DEFAULT_HOTKEY, DEFAULT_RULES, setSettings, useSettings, type OnReturn, type TimerFont } from '../settings';
 import { currentProjectId, flushOutbox, logout, mutate, refresh, serverUrl, updateMe, useStore } from '../store';
 import { endForQuit, useTracker } from '../tracker';
@@ -364,6 +365,7 @@ function ServerPage() {
           )}
         </Panel>
       )}
+      {isDesktop && s.hostMode && <Backups onRestored={(h) => setHost(h)} />}
       {!s.hostMode && (
         <Panel title="Server address">
           <p className="desc">The address of whoever hosts — for example http://100.101.102.103:7420.</p>
@@ -383,6 +385,99 @@ function ServerPage() {
         </Panel>
       )}
     </>
+  );
+}
+
+const BACKUP_KIND: Record<BackupInfo['kind'], string> = { daily: 'Daily', manual: 'Manual', 'before-restore': 'Before a restore' };
+
+function ago(ms: number) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 36) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
+}
+
+/** Host only: automatic daily copies of everyone's data, with Back up now and Restore. */
+function Backups({ onRestored }: { onRestored: (h: HostStatus) => void }) {
+  const [list, setList] = useState<BackupInfo[] | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = () => void backupsList().then(setList).catch(() => setList([]));
+  useEffect(load, []);
+  const run = async (what: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await what();
+      setMsg({ ok: true, text: ok });
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+    }
+    setBusy(false);
+    setConfirm(null);
+    load();
+  };
+  const newest = list?.[0];
+  return (
+    <Panel title="Backups">
+      <p className="desc">
+        A copy of everyone’s data is saved automatically once a day while this computer hosts. The last 7 daily copies are kept, in a <b>backups</b> folder next to the database. Restoring
+        replaces the current data with a backup. Devtime saves a copy of the current data first, so a restore can be undone.
+      </p>
+      <Row k="Last backup" sub={newest ? `${new Date(newest.created).toLocaleString()} · ${list!.length} saved` : 'The first one is made a few seconds after hosting starts.'}>
+        <b className={newest ? 'ok' : 'dim'}>{newest ? ago(newest.created) : 'none yet'}</b>
+        <button className="btn" disabled={busy} onClick={() => void run(backupNow, 'Backup saved.')}>
+          Back up now
+        </button>
+        <button className="btn" onClick={() => void backupsOpenFolder().catch((e) => setMsg({ ok: false, text: String(e) }))}>
+          Open folder
+        </button>
+      </Row>
+      {msg && <p className={msg.ok ? 'ok' : 'err'}>{msg.text}</p>}
+      {!!list?.length && (
+        <div className="list" style={{ marginTop: 8 }}>
+          {list.map((b) => (
+            <div className="item" key={b.name}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div>{new Date(b.created).toLocaleString()}</div>
+                <div className="dim small">
+                  {BACKUP_KIND[b.kind]} · {(b.bytes / 1024).toFixed(0)} KB
+                </div>
+              </div>
+              {confirm === b.name ? (
+                <>
+                  <span className="err small">Replace everyone’s data with this?</span>
+                  <button className="btn" disabled={busy} onClick={() => setConfirm(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    className="btn primary"
+                    style={{ background: 'var(--danger)' }}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        onRestored(await backupRestore(b.name));
+                        await refresh(true);
+                      }, 'Restored. Everyone’s Devtime picks up the restored data within a few seconds.')
+                    }
+                  >
+                    {busy ? 'Restoring…' : 'Restore'}
+                  </button>
+                </>
+              ) : (
+                <button className="btn" disabled={busy} onClick={() => setConfirm(b.name)}>
+                  Restore
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -465,14 +560,55 @@ function About() {
       <p className="desc">Time tracker for game dev — code, art and everything else. Self-hosted, no accounts anywhere else.</p>
       <Row k="Version">{info?.version ?? '…'}</Row>
       <Row k="Running on">{info?.os ?? '…'}</Row>
-      {isDesktop && info && (
-        <>
-          <p className="desc">To update to the newest version, copy this, paste it into {info.os === 'windows' ? 'PowerShell' : 'Terminal'} and press Enter. Your time, tasks and settings are kept.</p>
-          <CopyCommand text={info.os === 'windows' ? WINDOWS_INSTALL : 'devtime-update'} />
-        </>
-      )}
+      {isDesktop && info && <Updates os={info.os} />}
     </Panel>
     {isDesktop && info && <Uninstall os={info.os} />}
+    </>
+  );
+}
+
+function Updates({ os }: { os: string }) {
+  const up = useUpdates();
+  const shell = os === 'windows' ? 'PowerShell' : 'Terminal';
+  return (
+    <>
+      <Row
+        k="Updates"
+        sub={
+          up.checking
+            ? 'Checking…'
+            : up.error && !up.info
+              ? `Couldn’t check: ${up.error}`
+              : up.info
+                ? up.info.available
+                  ? `Version ${up.info.latest} is available.`
+                  : `You have the newest version.${up.lastChecked ? ` Checked ${new Date(up.lastChecked).toLocaleTimeString()}.` : ''}`
+                : 'Devtime checks for new versions every few hours.'
+        }
+      >
+        {up.info?.available && (
+          <button className="linkbtn" onClick={() => void openUrl(up.info!.url)}>
+            What’s new <ExternalLink size={12} />
+          </button>
+        )}
+        {up.info?.available ? (
+          <button className="btn primary" disabled={up.phase === 'updating'} onClick={() => void installUpdate()}>
+            {up.phase === 'updating' ? 'Updating…' : `Update to ${up.info.latest}`}
+          </button>
+        ) : (
+          <button className="btn" disabled={up.checking} onClick={() => void checkNow()}>
+            <RefreshCw size={14} /> Check now
+          </button>
+        )}
+      </Row>
+      {up.phase === 'updating' && <p className="desc">Devtime closes and reopens on its own in a few seconds{os === 'windows' ? ' (click through the installer)' : ''}. A running timer keeps going.</p>}
+      {up.phase === 'failed' && (
+        <p className="err">
+          The update didn’t finish{up.error ? ` (${up.error})` : ''}.{up.log ? ` Details are in ${up.log}.` : ''} Use the command below instead.
+        </p>
+      )}
+      <p className="desc">Or update by hand: copy this, paste it into {shell} and press Enter. Your time, tasks and settings are kept.</p>
+      <CopyCommand text={os === 'windows' ? WINDOWS_INSTALL : 'devtime-update'} />
     </>
   );
 }
