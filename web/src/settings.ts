@@ -77,6 +77,8 @@ export interface Settings {
   /** Private burnout warnings (notifications + a panel on Stats). */
   burnout: boolean;
   burnoutLimits: BurnoutLimits;
+  /** Years whose Wrapped banner was closed. */
+  wrappedDismissed: number[];
   breakMinutes: number;
   /** Instant replay: keep the last `clipSeconds` of the screen in memory; "Clip that" saves them. */
   clips: boolean;
@@ -166,6 +168,7 @@ const defaults: Settings = {
   showLeaderboard: true,
   burnout: true,
   burnoutLimits: BURNOUT_DEFAULTS,
+  wrappedDismissed: [],
   breakMinutes: 90,
   clips: false,
   clipSeconds: 60,

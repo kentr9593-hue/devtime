@@ -2,7 +2,6 @@ import { BookOpen, Flag, Boxes, CalendarDays, ChartColumn, Clock3, Flame, Gauge,
 import { sizeText, useEditorEvents } from '../unity';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { designPages, type DesignPage } from '../platform';
-import { getSettings } from '../settings';
 import { currentProjectId } from '../store';
 import { HISTORY_DAYS, useStore } from '../store';
 import { CatIcon, Panel, Seg } from '../ui';
@@ -13,6 +12,9 @@ import { streaks } from '../insights';
 import { BestsPanel } from './stats/BestsPanel';
 import { GoalsPanel } from './stats/GoalsPanel';
 import { TakeCarePanel } from './stats/TakeCarePanel';
+import { WrappedView } from './Wrapped';
+import { showWrappedBanner } from '../wrapped';
+import { getSettings, setSettings, useSettings } from '../settings';
 
 type Range = 'week' | 'last7' | '30' | '90';
 
@@ -21,6 +23,11 @@ export function StatsView() {
   const now = useNow(30_000);
   const [range, setRange] = useState<Range>('week');
   const [who, setWho] = useState('me');
+  const settings = useSettings();
+  const [wrapped, setWrapped] = useState<number | null>(null);
+  const banner = showWrappedBanner(now, settings.wrappedDismissed);
+  // This year and the four before it (a year with nothing tracked shows "Nothing yet").
+  const years = Array.from({ length: 5 }, (_, i) => new Date(now).getFullYear() - i);
 
   const meId = st.user?.id;
   const people = who === 'me' ? [meId] : who === 'all' ? null : [who];
@@ -74,10 +81,34 @@ export function StatsView() {
             { v: '90', label: '90 days' },
           ]}
         />
-        <Seg value={who} onChange={setWho} options={[{ v: 'me', label: 'Me' }, { v: 'all', label: 'Everyone' }, ...st.members.filter((m) => m.id !== meId).map((m) => ({ v: m.id, label: m.display_name }))]} />
+        <span className="row" style={{ gap: 8 }}>
+          <select className="field" title="Wrapped: your year in review" value="" onChange={(e) => e.target.value && setWrapped(Number(e.target.value))}>
+            <option value="">🎁 Wrapped…</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <Seg value={who} onChange={setWho} options={[{ v: 'me', label: 'Me' }, { v: 'all', label: 'Everyone' }, ...st.members.filter((m) => m.id !== meId).map((m) => ({ v: m.id, label: m.display_name }))]} />
+        </span>
       </div>
 
       <TakeCarePanel now={now} />
+      {banner && (
+        <div className="panel row between" style={{ padding: '12px 16px' }}>
+          <b>🎉 Your {banner} Wrapped is ready.</b>
+          <span className="row" style={{ gap: 8 }}>
+            <button className="btn primary" onClick={() => setWrapped(banner)}>
+              Open
+            </button>
+            <button className="btn ghost" onClick={() => setSettings({ wrappedDismissed: [...settings.wrappedDismissed, banner] })}>
+              Not now
+            </button>
+          </span>
+        </div>
+      )}
+      {wrapped !== null && <WrappedView year={wrapped} onClose={() => setWrapped(null)} />}
 
       <div className="kpis">
         <Kpi v={`${hours(total)}h`} l="Total" />
